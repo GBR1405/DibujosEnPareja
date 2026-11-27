@@ -4,8 +4,9 @@
 //     nebulosas de colores y, de vez en cuando, una estrella fugaz.
 //   - Los planetas son el menú: Nuestra historia (rosado, con anillo y fotitos), el
 //     frasco de estrellitas (de vidrio, con estrellas adentro), Constelaciones (un
-//     cristal azul), Saltitos (menta, dormilón, con lunitas) y el Álbum (amarillo, con
-//     stickers pegados).
+//     cristal azul), Saltitos (menta, dormilón, con lunitas), el Álbum (amarillo, con
+//     stickers pegados), Nuestra plantita (verde, con la planta que crece de verdad) y
+//     Momentos (un relojito despertador, chiquito, que marca la hora de Costa Rica).
 //   - Estrellitas amigas que flotan por ahí: si las tocas, dan una vuelta y te dicen algo.
 //   - La estrella dorada del día: cruza el cielo cada ratito hasta que la atrapes.
 //   - Los recuerdos con foto flotan como burbujas, y las constelaciones que ya completaste
@@ -21,21 +22,21 @@ import { CONSTELACIONES } from './textos.js';
 const azar = (a, b) => a + Math.random() * (b - a);
 const suave = (actual, meta, rapidez, dt) => actual + (meta - actual) * (1 - Math.exp(-rapidez * dt));
 
-export const PLANETAS = ['recuerdos', 'frasco', 'constelaciones', 'saltitos', 'album'];
+export const PLANETAS = ['recuerdos', 'frasco', 'constelaciones', 'jardin', 'saltitos', 'album', 'momento'];
 // Dónde va cada cosa, en coordenadas de pantalla (-1 a 1), con el teléfono parado o acostado.
 const LUGARES = {
   vertical: {
-    recuerdos: [-0.42, 0.5], frasco: [0.44, 0.3], constelaciones: [-0.42, 0.02], saltitos: [0.42, -0.25], album: [-0.08, -0.56],
+    recuerdos: [-0.44, 0.52], frasco: [0.46, 0.38], constelaciones: [-0.46, 0.06], jardin: [0.44, -0.1], saltitos: [-0.38, -0.4], album: [0.3, -0.57], momento: [0.5, 0.74],
   },
   horizontal: {
-    recuerdos: [-0.66, 0.2], frasco: [-0.33, -0.3], constelaciones: [0, 0.22], saltitos: [0.33, -0.3], album: [0.66, 0.2],
+    recuerdos: [-0.72, 0.22], frasco: [-0.44, -0.3], constelaciones: [-0.15, 0.24], jardin: [0.15, -0.3], saltitos: [0.44, 0.24], album: [0.72, -0.3], momento: [0.3, 0.66],
   },
 };
 const AMIGUITOS = [
-  { color: '#ffe27a', vertical: [0.56, 0.64], horizontal: [-0.86, -0.5] },
-  { color: '#ffb8d9', vertical: [-0.7, -0.3], horizontal: [-0.17, 0.62] },
-  { color: '#b9ecff', vertical: [0.7, -0.52], horizontal: [0.17, -0.66] },
-  { color: '#d8c4ff', vertical: [-0.64, 0.8], horizontal: [0.86, -0.46] },
+  { color: '#ffe27a', vertical: [0.02, 0.3], horizontal: [-0.86, -0.5] },
+  { color: '#ffb8d9', vertical: [-0.76, -0.18], horizontal: [-0.17, 0.62] },
+  { color: '#b9ecff', vertical: [0.78, -0.36], horizontal: [0.17, -0.7] },
+  { color: '#d8c4ff', vertical: [-0.64, 0.8], horizontal: [0.9, 0.62] },
 ];
 // Dónde aparece cada constelación completada (en el fondo del cielo).
 const RINCONES = [[-0.62, 0.8], [0.58, 0.86], [-0.74, 0.2], [0.76, 0.06], [-0.66, -0.74], [0.62, -0.82], [0.06, 0.66], [-0.16, -0.9], [0.26, -0.64], [-0.3, 0.36], [0.36, 0.46], [0.02, -0.26]];
@@ -229,7 +230,7 @@ export function crearCielo(contenedor, opciones = {}) {
   } = opciones;
 
   const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: false, powerPreference: 'high-performance' });
-  let dpr = Math.min(1.5, window.devicePixelRatio || 1);
+  let dpr = Math.min(2, window.devicePixelRatio || 1);
   renderer.setPixelRatio(dpr);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.NoToneMapping;
@@ -533,6 +534,160 @@ export function crearCielo(contenedor, opciones = {}) {
     c.add(bola, cinta, halo('#ffd66e', 2.1, 0.2));
     c.userData.animar = (t) => { bola.rotation.y = t * 0.35; cinta.rotation.z = t * 0.2; };
   });
+
+  // Nuestra plantita: un planeta verde con pastito, carita y la planta encima (crece con
+  // los días que la riegan: ponerJardin).
+  planeta('jardin', 0.5, (c) => {
+    const bola = new THREE.Group();
+    bola.add(new THREE.Mesh(new THREE.SphereGeometry(0.5, 40, 28), toon('#8fe0b4')));
+    bola.add(new THREE.Mesh(new THREE.SphereGeometry(0.505, 40, 8, 0, Math.PI * 2, 2.05, 0.45), toon('#64c897')));
+    const pasto = toon('#4fb383');
+    for (let i = 0; i < 16; i += 1) {
+      const dir = new THREE.Vector3(azar(-1, 1), azar(0.15, 1), azar(-1, 1)).normalize();
+      const p = new THREE.Mesh(new THREE.ConeGeometry(0.028, azar(0.07, 0.12), 5), pasto);
+      p.position.copy(dir).multiplyScalar(0.49);
+      p.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+      bola.add(p);
+    }
+    const cara = carita(0.5, 0.5);
+    cara.position.y = -0.06;
+    bola.add(cara);
+    const planta = new THREE.Group();
+    planta.position.y = 0.47;
+    c.add(bola, planta, halo('#8fe0b4', 1.9, 0.18));
+    c.userData.planta = planta;
+    c.userData.animar = (t) => {
+      bola.rotation.y = Math.sin(t * 0.45) * 0.28;
+      planta.rotation.z = (planta.userData.caida || 0) + Math.sin(t * 1.3) * 0.07;
+      planta.rotation.x = Math.sin(t * 0.9) * 0.04;
+      cara.position.y = -0.06 + Math.sin(t * 1.1) * 0.012;
+    };
+  });
+  // Momentos: un relojito despertador (chiquito) con sus campanitas. Las manecillas
+  // marcan la hora de Costa Rica; si la pareja compartió algo nuevo, suena (se sacude).
+  let relojSuena = false;
+  const horaCR = () => {
+    const [hh, mm, ss] = new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Costa_Rica', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).format(new Date()).split(':').map(Number);
+    return { hh, mm, ss };
+  };
+  planeta('momento', 0.32, (c) => {
+    const cuerpo = new THREE.Group();
+    cuerpo.add(new THREE.Mesh(new THREE.SphereGeometry(0.3, 36, 24), toon('#ffb3c7')));
+    const cara = new THREE.Mesh(new THREE.CylinderGeometry(0.235, 0.235, 0.05, 40), new THREE.MeshBasicMaterial({ color: '#fffaf0' }));
+    cara.rotation.x = Math.PI / 2;
+    cara.position.z = 0.25;
+    const bisel = new THREE.Mesh(new THREE.TorusGeometry(0.245, 0.032, 10, 48), toon('#ffcf6b'));
+    bisel.position.z = 0.27;
+    cuerpo.add(cara, bisel);
+    const tinta = new THREE.MeshBasicMaterial({ color: '#3a2745' });
+    for (let i = 0; i < 12; i += 1) {
+      const a = (i / 12) * Math.PI * 2;
+      const m = new THREE.Mesh(new THREE.BoxGeometry(i % 3 ? 0.014 : 0.022, i % 3 ? 0.03 : 0.05, 0.01), tinta);
+      m.position.set(Math.sin(a) * 0.19, Math.cos(a) * 0.19, 0.28);
+      m.rotation.z = -a;
+      cuerpo.add(m);
+    }
+    const manecilla = (largo, ancho, color) => {
+      const g = new THREE.Group();
+      const m = new THREE.Mesh(new THREE.BoxGeometry(ancho, largo, 0.012), new THREE.MeshBasicMaterial({ color }));
+      m.position.y = largo / 2 - 0.015;
+      g.add(m);
+      g.position.z = 0.29;
+      cuerpo.add(g);
+      return g;
+    };
+    const horas = manecilla(0.11, 0.024, '#3a2745');
+    const minutos = manecilla(0.16, 0.016, '#3a2745');
+    const segundos = manecilla(0.17, 0.007, '#ff6f91');
+    const centro = new THREE.Mesh(new THREE.SphereGeometry(0.02, 10, 8), toon('#ff6f91'));
+    centro.position.z = 0.3;
+    cuerpo.add(centro);
+    // las campanitas de arriba, el martillito y las patitas
+    for (const lado of [-1, 1]) {
+      const campana = new THREE.Mesh(new THREE.SphereGeometry(0.1, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), toon('#ffcf6b'));
+      campana.position.set(lado * 0.17, 0.25, 0);
+      campana.rotation.z = -lado * 0.55;
+      const pata = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.1, 10), toon('#ffcf6b'));
+      pata.position.set(lado * 0.15, -0.3, 0.02);
+      pata.rotation.z = lado * 0.5;
+      cuerpo.add(campana, pata);
+    }
+    const martillo = new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 8), toon('#ff6f91'));
+    martillo.position.set(0, 0.33, 0);
+    cuerpo.add(martillo, halo('#ffcf6b', 1.3, 0.2));
+    c.add(cuerpo);
+    c.userData.animar = (t) => {
+      const { hh, mm, ss } = horaCR();
+      horas.rotation.z = -((hh % 12) + mm / 60) / 12 * Math.PI * 2;
+      minutos.rotation.z = -(mm + ss / 60) / 60 * Math.PI * 2;
+      segundos.rotation.z = -ss / 60 * Math.PI * 2;
+      // suena un ratito cada 3 segundos si hay algo nuevo
+      const fase = t % 3;
+      const suena = relojSuena && fase < 0.8;
+      cuerpo.rotation.z = suena ? Math.sin(t * 46) * 0.12 : Math.sin(t * 0.8) * 0.05;
+      martillo.position.x = suena ? Math.sin(t * 46) * 0.1 : 0;
+      cuerpo.rotation.y = Math.sin(t * 0.5) * 0.25;
+    };
+  });
+  function ponerMomento({ nuevo = false } = {}) { relojSuena = nuevo; }
+
+  function ponerJardin({ n = 0, juntos = 0, sed = 0 } = {}) {
+    const planta = porId.get('jardin').cuerpo.userData.planta;
+    for (const o of [...planta.children]) {
+      o.traverse((x) => { if (x.geometry) x.geometry.dispose(); if (x.material) x.material.dispose(); });
+      planta.remove(o);
+    }
+    planta.userData.caida = sed >= 4 ? 0.3 : sed >= 2 ? 0.14 : 0;
+    if (n <= 0) {
+      const semilla = new THREE.Mesh(new THREE.SphereGeometry(0.06, 14, 10), toon('#d9a066'));
+      semilla.scale.set(1, 0.7, 1);
+      semilla.position.y = 0.02;
+      planta.add(semilla);
+      return;
+    }
+    const k = 1 - Math.exp(-n / 21);
+    const alto = 0.1 + 0.46 * k;
+    const verde = sed >= 2 ? '#bccb7f' : '#6fcf97';
+    const tallo = new THREE.Mesh(new THREE.CylinderGeometry(0.014 + 0.02 * k, 0.026 + 0.04 * k, alto, 8), toon(k > 0.35 ? '#a8754f' : '#5cc488'));
+    tallo.position.y = alto / 2;
+    planta.add(tallo);
+    const hojaGeo = new THREE.SphereGeometry(0.06, 12, 8);
+    const hojas = Math.min(10, 2 + Math.floor(n / 4));
+    for (let i = 0; i < hojas; i += 1) {
+      const h = new THREE.Mesh(hojaGeo, toon(verde));
+      const lado = i % 2 ? 1 : -1;
+      const y = alto * (i < 2 ? 1 : 0.4 + 0.55 * ((i * 0.37) % 1));
+      h.scale.set(1.1 + k * 0.4, 0.34, 0.6);
+      h.position.set(lado * 0.07, y, ((i * 0.53) % 1 - 0.5) * 0.08);
+      h.rotation.z = lado * -0.5;
+      h.rotation.y = i * 0.9;
+      planta.add(h);
+    }
+    if (n >= 15) {
+      const copa = toon(sed >= 2 ? '#b2c477' : '#7fd6a0');
+      const r = 0.1 + 0.12 * k;
+      [[0, 0.05, 0, 1], [-0.1, -0.02, 0.03, 0.75], [0.1, -0.01, -0.02, 0.8], [0.02, 0.0, 0.1, 0.7]].forEach(([x, y, z, e]) => {
+        const b = new THREE.Mesh(new THREE.SphereGeometry(r * e, 16, 12), copa);
+        b.position.set(x * (1 + k), alto + y + r * 0.6, z);
+        planta.add(b);
+      });
+    }
+    const colores = ['#ffb3d1', '#ffd36b', '#c9b0ff', '#9fd8ff', '#ff9fb8'];
+    for (let i = 0; i < Math.min(9, juntos); i += 1) {
+      const f = new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 8), toon(colores[i % colores.length], { emissive: colores[i % colores.length], emissiveIntensity: 0.25 }));
+      const a = i * 2.4;
+      const r = n >= 15 ? 0.1 + 0.14 * k : 0.08;
+      f.position.set(Math.cos(a) * r, alto + (n >= 15 ? 0.06 + ((i * 0.31) % 1) * 0.16 : -0.02 - i * 0.03), Math.sin(a) * r * 0.7 + 0.04);
+      planta.add(f);
+    }
+    if (n >= 60) {
+      for (let i = 0; i < 4; i += 1) {
+        const s = halo('#fff3c4', 0.16, 0.9);
+        s.position.set(Math.cos(i * 1.7) * 0.16, alto + 0.1 + (i % 2) * 0.12, 0.12);
+        planta.add(s);
+      }
+    }
+  }
 
   // ---------------------------------------------------------------- estrellitas amigas
   const amiguitos = new THREE.Group();
@@ -1019,6 +1174,8 @@ export function crearCielo(contenedor, opciones = {}) {
     quitarDorada() { proximaDorada = 0; if (dorada && !dorada.atrapada) { doradaActiva = false; escena.remove(dorada.g, dorada.rastro); dorada = null; } },
     ponerConstelaciones,
     ponerRecuerdos,
+    ponerJardin,
+    ponerMomento,
     pausar(si) { pausado = si; arrancar(); },
     pantallaDe(id) {
       const p = porId.get(id);

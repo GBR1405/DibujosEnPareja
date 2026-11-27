@@ -45,6 +45,11 @@ module.exports = {
   // `diasAtras` días (así no se pierde la racha).
   comodines: { maximo: 2, porMes: 1, diasAtras: 7 },
 
+  // Congelamiento del día 🧊: aparte de los comodines, cada quien tiene `porMes` por mes
+  // (no se acumulan). Sirve para un día de hoy o de la última semana que no dibujaste: el
+  // día cuenta para la racha como si lo hubieras dibujado, pero sin dibujar.
+  congelar: { porMes: 1 },
+
   // El dibujo de ayer se puede terminar gratis hasta esta hora de hoy (por si la
   // medianoche te agarró dibujando). Después, recuperarlo cuesta un comodín.
   horasDeGracia: 3,
@@ -59,7 +64,7 @@ module.exports = {
   // sola vez a las cuentas de `para` (la primera vez que entran después de publicar). La
   // firma la cuenta de `de`. Para una tanda nueva de novedades, cambia `id` y la lista en
   // public/js/novedades.js.
-  novedades: { id: '2026-11', para: ['dos'], de: 'uno' },
+  novedades: { id: '2026-12', para: ['dos'], de: 'uno' },
 
   // La galaxia secreta (se entra bajando hasta el final de Hoy y jalando hacia arriba hasta que se
   // rompe). Es de los dos, pero está hecha para la cuenta de `para`: a esa le habla como

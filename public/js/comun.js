@@ -4,6 +4,7 @@
 import { h, aviso, descargar } from './ui.js';
 import { icono, carita } from './iconos.js';
 import { almacen } from './almacen.js';
+import { pildoraNav } from './movimiento.js';
 
 // La sesión: { yo, pareja, reacciones… }. La pone app.js al entrar.
 export const app = { sesion: null };
@@ -48,11 +49,11 @@ export function barraNav(actual) {
     class: `nav-item ${actual === ruta ? 'activa' : ''}`,
     'aria-current': actual === ruta ? 'page' : null,
   }, icono(ic), h('span', null, nombre));
-  return h('nav', { class: 'nav', 'aria-label': 'Secciones' },
+  return pildoraNav(h('nav', { class: 'nav', 'aria-label': 'Secciones' },
     enlace('hoy', 'Hoy', 'hoy'),
     enlace('calendario', 'Calendario', 'calendario'),
     enlace('casa', 'Casa', 'casa'),
-    enlace('nosotros', 'Nosotros', 'nosotros'));
+    enlace('nosotros', 'Nosotros', 'nosotros')));
 }
 
 // Un encabezado con flechita para volver.

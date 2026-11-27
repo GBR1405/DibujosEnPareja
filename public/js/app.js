@@ -1,5 +1,5 @@
 import { api, urlDibujo } from './api.js';
-import { h, aviso, hoja, confirmar, lluviaDeCorazones } from './ui.js';
+import { h, aviso, hoja, confirmar, lluviaDeCorazones, chispas } from './ui.js';
 import { icono } from './iconos.js';
 import { controlAvisos, sincronizarAvisos, salirConAvisos } from './avisos.js';
 import { conocerReacciones, emojiDe, pegatina, repegar, burbuja, panelReaccion } from './reacciones.js';
@@ -16,6 +16,7 @@ import { tarjetaReto, pantallaReto, modoReto } from './reto.js';
 import { tarjetaPregunta, pantallaNosotros } from './nosotros.js';
 import { mostrarNovedades } from './novedades.js';
 import { instalarGrieta } from './galaxia/grieta.js';
+import { entrarPantalla } from './movimiento.js';
 
 const raiz = document.getElementById('app');
 let sesion = null; // { yo, pareja }
@@ -282,6 +283,49 @@ function explicarComodines(d) {
   });
 }
 
+// ================================================================== congelar el día 🧊
+// Aparte de los comodines: uno por mes. Un día de hoy o de la última semana cuenta para
+// la racha sin dibujarlo.
+const congelarTexto = (n) => (n === 1 ? '1 congelamiento' : `${n} congelamientos`);
+
+function explicarCongelar(d) {
+  const c = d.congelar;
+  hoja({
+    titulo: '🧊 Congelamiento del día',
+    contenido: h('div', { class: 'hoja-comodines' },
+      h('p', { class: 'comodines-boletos congelar', 'aria-hidden': 'true' },
+        Array.from({ length: c.porMes }, (_, i) => h('span', { class: `boleto ${i < c.quedan ? 'lleno' : ''}` }, '🧊'))),
+      h('p', { class: 'hoja-texto' },
+        'Es como un comodín, pero sin dibujar: congela un día (hoy o uno de la última semana que se te pasó) y cuenta para la racha como si lo hubieras dibujado.'),
+      h('p', { class: 'hoja-texto' }, c.quedan > 0
+        ? `Tienes ${c.quedan} este mes. No se acumulan: cada mes llega uno nuevo.`
+        : `Ya usaste el de este mes.${c.proximo ? ` El próximo llega el ${fechaCorta(c.proximo)}.` : ''}`),
+      h('p', { class: 'hoja-texto chiquito' }, 'Un día pospuesto que ya se venció no se puede congelar (igual que con los comodines).')),
+    acciones: [{ texto: 'Entendido', clase: 'sol' }],
+  });
+}
+
+// Pregunta, congela y avisa. `desde`: el botón (para las chispitas). Devuelve true si se congeló.
+async function congelarDia(fecha, hoyFecha, desde) {
+  const esHoy = fecha === hoyFecha;
+  const si = await confirmar({
+    titulo: esHoy ? '¿Congelar el día de hoy? 🧊' : `¿Congelar ${nombreCortoDia(fecha, hoyFecha).toLowerCase()}? 🧊`,
+    texto: 'Ese día cuenta para la racha sin dibujarlo. Solo tienes uno por mes.',
+    no: 'Mejor no', si: 'Congelar 🧊', claseSi: 'menta',
+  });
+  if (!si) return false;
+  try {
+    await api.congelar(fecha);
+  } catch (e) {
+    const porque = e.datos && e.datos.error;
+    aviso(porque === 'sin_congelar' ? 'Ya usaste el congelamiento de este mes 🧊' : porque === 'pospuesto' ? 'Un día pospuesto no se puede congelar.' : porque === 'ya_dibujaste' ? 'Ese día ya lo dibujaste ✨' : 'No se pudo congelar 😿 Revisa tu conexión.', 3600);
+    return false;
+  }
+  if (desde && desde.isConnected) chispas('❄️', desde, 9);
+  aviso(esHoy ? '🧊 ¡Día congelado! La racha sigue.' : `🧊 Congelaste ${nombreCortoDia(fecha, hoyFecha).toLowerCase()}. ¡La racha sigue!`, 3200);
+  return true;
+}
+
 // Al tocar la racha: qué nivel tiene el fondo y cuál sigue.
 function explicarRacha(d) {
   const siguientes = [[4, 'el fondo se pone rosadito'], [8, 'aparecen corazones'], [16, 'más corazones y chispitas'], [31, 'burbujas de luz'], [60, '¡todo al máximo!']];
@@ -297,9 +341,10 @@ function explicarRacha(d) {
 }
 
 // La tarjeta de "¿Se te pasó un día?" con los días que se pueden recuperar.
-function tarjetaPerdidos(d) {
+function tarjetaPerdidos(d, alCongelar) {
   const perdidos = d.perdidos || [];
   if (!perdidos.length) return null;
+  const hielos = d.congelar ? d.congelar.quedan : 0;
   const { quedan, proximo } = d.comodines;
   const gratis = perdidos.some((p) => p.gratis);
   let texto;
@@ -312,10 +357,17 @@ function tarjetaPerdidos(d) {
     h('div', { class: 'perdidos-dias' }, perdidos.map((p) => {
       const puede = p.gratis || quedan > 0;
       const contenido = [h('strong', null, nombreCortoDia(p.fecha, d.fecha).replace(/^el /, '')), h('span', null, p.tema), p.gratis && h('em', null, 'gratis')];
-      return puede
+      const dia = puede
         ? h('a', { class: 'perdido', href: `#/dibujar/${p.fecha}`, 'aria-label': `Dibujar el del ${fechaLarga(p.fecha)}: ${p.tema}` }, contenido)
         : h('span', { class: 'perdido bloqueado' }, contenido);
-    })));
+      if (hielos < 1) return dia;
+      const hielo = h('button', {
+        type: 'button', class: 'perdido-congelar', 'aria-label': `Congelar el ${fechaLarga(p.fecha)} sin dibujarlo`,
+        onclick: async () => { if (await congelarDia(p.fecha, d.fecha, hielo)) alCongelar(); },
+      }, '🧊');
+      return h('div', { class: 'perdido-fila' }, dia, hielo);
+    })),
+    hielos > 0 && h('p', { class: 'perdidos-texto chiquito' }, '🧊 ¿No tienes ganas de dibujarlo? Congélalo: cuenta para la racha sin dibujar (1 por mes).'));
 }
 
 // ================================================================== hoy
@@ -337,9 +389,9 @@ async function pantallaHoy(cont, vigente) {
   let polaroidSuya = null;
   let primeraVez = true;
 
-  const quien = (cuenta, listo, pospuso) => h('li', { class: `quien ${listo ? 'listo' : ''} ${pospuso ? 'pospuso' : ''}` },
-    caritaDe(cuenta, 'chica', listo ? 'normal' : pospuso ? 'desanimado' : 'triste'),
-    h('span', { class: 'quien-texto' }, h('strong', null, cuenta.nombre), listo ? ' ya dibujó' : pospuso ? ' lo pospuso' : ' todavía no dibuja'));
+  const quien = (cuenta, listo, pospuso, congelo = false) => h('li', { class: `quien ${listo ? 'listo' : ''} ${pospuso ? 'pospuso' : ''} ${congelo && !listo ? 'congelo' : ''}` },
+    caritaDe(cuenta, 'chica', listo || congelo ? 'normal' : pospuso ? 'desanimado' : 'triste'),
+    h('span', { class: 'quien-texto' }, h('strong', null, cuenta.nombre), listo ? ' ya dibujó' : congelo ? ' congeló el día 🧊' : pospuso ? ' lo pospuso' : ' todavía no dibuja'));
 
   function hablaGarabatito() {
     const { texto, animo } = queDiceGarabatito(datos, reto);
@@ -370,6 +422,10 @@ async function pantallaHoy(cont, vigente) {
           type: 'button', class: 'comodines-chip', onclick: () => explicarComodines(datos),
           'aria-label': `${comodinesTexto(datos.comodines.quedan)}. Toca para saber qué son.`,
         }, '🎟️ ', comodinesTexto(datos.comodines.quedan)),
+        datos.congelar && h('button', {
+          type: 'button', class: `comodines-chip congelar-chip ${datos.congelar.quedan ? '' : 'gastado'}`, onclick: () => explicarCongelar(datos),
+          'aria-label': `${congelarTexto(datos.congelar.quedan)} este mes. Toca para saber qué es.`,
+        }, '🧊 ', String(datos.congelar.quedan)),
         h('a', { class: 'monedas-chip', href: '#/casa', 'aria-label': `${datos.monedas || 0} monedas para la casa` }, '🪙 ', String(datos.monedas || 0))),
       h('section', { class: `tema ${primeraVez ? 'entra' : ''}`, 'aria-label': 'Tema de hoy' },
         h('p', { class: 'tema-intro' }, 'Hoy toca dibujar'),
@@ -385,9 +441,17 @@ async function pantallaHoy(cont, vigente) {
           tarjetaPospuesto({ cuenta: sesion.yo, p: pos.mio, mia: true, extra: h('p', { class: 'pospuesto-nota' }, 'Mañana te tocan dos dibujos: este y el de mañana.') }),
           h('a', { href: '#/dibujar', class: 'boton blanco grande secundario' }, icono('pluma'), 'Dibujar igual'));
       } else {
+        const hielo = datos.congelar || { hoy: {} };
+        const yaCongele = Boolean(hielo.hoy.yo);
+        const botonHielo = !yaCongele && hielo.quedan > 0 && h('button', {
+          type: 'button', class: 'posponer-boton congelar-boton',
+          onclick: async (e) => { if (await congelarDia(fecha, fecha, e.currentTarget)) refrescar(); },
+        }, '🧊 Congelar el día (sin dibujar)');
         hijos.push(
-          h('ul', { class: 'quienes' }, quien(sesion.yo, false, false), quien(sesion.pareja, parejaListo, Boolean(pos.suyo))),
-          h('a', { href: '#/dibujar', class: 'boton fresa grande' }, icono('pluma'), hayBorrador(claveBorrador(fecha)) ? 'Seguir dibujando' : '¡A dibujar!'),
+          h('ul', { class: 'quienes' }, quien(sesion.yo, false, false, yaCongele), quien(sesion.pareja, parejaListo, Boolean(pos.suyo), Boolean(hielo.hoy.pareja))),
+          yaCongele && h('p', { class: 'nota-suave congelado-nota' }, '🧊 Congelaste el día de hoy: ya cuenta para la racha. Si te dan ganas, igual puedes dibujar.'),
+          h('a', { href: '#/dibujar', class: `boton ${yaCongele ? 'blanco' : 'fresa'} grande` }, icono('pluma'), hayBorrador(claveBorrador(fecha)) ? 'Seguir dibujando' : yaCongele ? 'Dibujar igual' : '¡A dibujar!'),
+          botonHielo,
           h('button', {
             type: 'button', class: `posponer-boton ${pos.puedo ? '' : 'no-se-puede'}`,
             onclick: () => (pos.puedo ? hojaPosponer({ motivos: pos.motivos, largoTexto: pos.largoTexto, alListo: refrescar }) : explicarPorQueNo(pos.porque)),
@@ -430,7 +494,7 @@ async function pantallaHoy(cont, vigente) {
       hijos.push(h('p', { class: 'nota-suave' }, `⏰ Hoy ${sesion.pareja.nombre} tiene que hacer también el que pospuso ayer.`));
     }
     hijos.push(reto && tarjetaReto(reto), pregunta && tarjetaPregunta(pregunta, { alCambiar: (p) => { pregunta = p; } }));
-    hijos.push(tarjetaPerdidos(datos), avisos.el);
+    hijos.push(tarjetaPerdidos(datos, refrescar), avisos.el);
 
     if (diasParaReinicio <= 30) {
       hijos.push(h('a', { href: '#/calendario', class: 'aviso-anio' },
@@ -639,10 +703,23 @@ async function pantallaCalendario(cont, vigente) {
     const perdido = !d.yo && (hoyDatos.perdidos || []).find((p) => p.fecha === d.fecha);
     const pendiente = !d.yo && ((hoyDatos.posponer || {}).pendientes || []).find((p) => p.fecha === d.fecha);
     const puedoRecuperar = perdido && (perdido.gratis || hoyDatos.comodines.quedan > 0);
+    const puedoCongelar = perdido && hoyDatos.congelar && hoyDatos.congelar.quedan > 0;
+    const congelarAccion = puedoCongelar && {
+      texto: '🧊 Congelar', clase: 'menta',
+      onClick: async () => {
+        if (await congelarDia(d.fecha, hoyFecha, null)) {
+          hoyDatos.congelar.quedan -= 1;
+          hoyDatos.perdidos = hoyDatos.perdidos.filter((p) => p.fecha !== d.fecha);
+          mostrar();
+        }
+      },
+    };
     const notas = [
       d.temaElegidoPor && (d.temaElegidoPor === sesion.yo.id ? '🎲 Ese tema lo elegiste tú.' : `🎲 Ese tema lo eligió ${sesion.pareja.nombre}.`),
       d.yo?.recuperado && '🎟️ Lo recuperaste con un comodín.',
       visible && d.pareja.recuperado && `🎟️ ${sesion.pareja.nombre} lo recuperó con un comodín.`,
+      d.congelado?.yo && !d.yo && '🧊 Lo congelaste: cuenta para la racha.',
+      d.congelado?.pareja && !d.pareja && `🧊 ${sesion.pareja.nombre} lo congeló.`,
       posp.yo && `⏸ Lo pospusiste porque ${MOTIVO_TEXTO[posp.yo.motivo] === 'estaba ocupado' ? 'estabas ocupado' : 'te sentías mal'} (${posp.yo.nivel}/10): «${posp.yo.texto}».`,
       posp.pareja && `⏸ ${sesion.pareja.nombre} lo pospuso porque ${MOTIVO_TEXTO[posp.pareja.motivo] || 'no pudo'} (${posp.pareja.nivel}/10): «${posp.pareja.texto}».`,
       d.pareja && !visible && posp.pendiente && `Verás el de ${sesion.pareja.nombre} cuando hagas el tuyo.`,
@@ -667,8 +744,8 @@ async function pantallaCalendario(cont, vigente) {
       acciones: pendiente
         ? [{ texto: 'Cerrar', clase: 'blanco' }, { texto: '⏰ Dibujarlo', clase: 'fresa', onClick: () => navegar(`dibujar/${d.fecha}`) }]
         : puedoRecuperar
-          ? [{ texto: 'Cerrar', clase: 'blanco' }, { texto: '🎟️ Dibujarlo', clase: 'fresa', onClick: () => navegar(`dibujar/${d.fecha}`) }]
-          : [{ texto: 'Cerrar', clase: 'sol' }],
+          ? [congelarAccion || { texto: 'Cerrar', clase: 'blanco' }, { texto: '🎟️ Dibujarlo', clase: 'fresa', onClick: () => navegar(`dibujar/${d.fecha}`) }]
+          : congelarAccion ? [{ texto: 'Cerrar', clase: 'blanco' }, congelarAccion] : [{ texto: 'Cerrar', clase: 'sol' }],
     });
   }
 
@@ -684,12 +761,16 @@ async function pantallaCalendario(cont, vigente) {
       if (d.pareja?.visible) miniaturas.push(h('img', { class: 'mini suya', src: d.pareja.mini, alt: '', draggable: 'false' }));
       else if (d.pareja) miniaturas.push(h('span', { class: 'mini suya sorpresa' }, icono('sobre')));
       const posp = d.pospuesto || {};
-      const marquita = (posp.yo && !d.yo) || (posp.pareja && !d.pareja) ? h('span', { class: 'dia-pospuesto', 'aria-hidden': 'true' }, '⏸') : null;
+      const hielo = d.congelado || {};
+      const marquita = (hielo.yo && !d.yo) || (hielo.pareja && !d.pareja)
+        ? h('span', { class: 'dia-pospuesto dia-congelado', 'aria-hidden': 'true' }, '🧊')
+        : (posp.yo && !d.yo) || (posp.pareja && !d.pareja) ? h('span', { class: 'dia-pospuesto', 'aria-hidden': 'true' }, '⏸') : null;
 
       const etiqueta = `${fechaLarga(d.fecha)}${d.yo ? ', tu dibujo está terminado' : ''}${d.pareja ? `, ${sesion.pareja.nombre} terminó el suyo` : ''}${posp.yo || posp.pareja ? ', con un dibujo pospuesto' : ''}`;
       celdas.push(h('li', null, h('button', {
         type: 'button',
         class: `dia ${esHoy ? 'hoy' : ''} ${d.futuro ? 'futuro' : ''} ${d.yo || d.pareja ? 'con-dibujos' : ''}`,
+        style: { '--i': String(celdas.length) },
         disabled: d.futuro,
         'aria-label': etiqueta,
         onclick: () => (esHoy ? navegar('hoy') : abrirDia(d)),
@@ -699,7 +780,7 @@ async function pantallaCalendario(cont, vigente) {
     cuerpo.replaceChildren(
       h('ol', { class: 'semana', 'aria-hidden': 'true' }, DIAS_CORTOS.map((n) => h('li', null, n))),
       h('ol', { class: 'mes' }, celdas),
-      h('p', { class: 'calendario-pie' }, 'Toca un día para ver sus dibujos. ⏸ = alguien lo pospuso.'));
+      h('p', { class: 'calendario-pie' }, 'Toca un día para ver sus dibujos. ⏸ = alguien lo pospuso · 🧊 = alguien lo congeló.'));
   }
 
   async function mostrar() {
@@ -868,15 +949,16 @@ async function ir() {
     sincronizarAvisos(sesion.yo);
     // La cartita de novedades (una sola vez), cuando no se está dibujando.
     if (sesion.novedades && !dibujandoAhora()) {
-      const { de } = sesion.novedades;
+      const { de, galaxia } = sesion.novedades;
       sesion.novedades = null;
-      setTimeout(() => mostrarNovedades(sesion, { de }), 900);
+      setTimeout(() => mostrarNovedades(sesion, { de, galaxia }), 900);
     }
 
     const construir = PANTALLAS[ruta];
     if (!construir) { location.replace('#/hoy'); return; }
     const limpieza = await construir(raiz, vigente, parametro);
     if (!vigente()) { if (limpieza) limpieza(); return; }
+    entrarPantalla(raiz);
     soltar = limpieza || null;
   } catch (e) {
     if (!vigente()) return;

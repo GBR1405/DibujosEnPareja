@@ -23,7 +23,7 @@ const PIEZAS = [
   'Group', 'Mesh', 'Object3D', 'Sprite', 'SpriteMaterial', 'Points', 'PointsMaterial', 'Line', 'LineSegments', 'LineLoop', 'LineBasicMaterial',
   'BoxGeometry', 'CylinderGeometry', 'SphereGeometry', 'ConeGeometry', 'CapsuleGeometry', 'TorusGeometry', 'IcosahedronGeometry', 'RingGeometry',
   'PlaneGeometry', 'CircleGeometry', 'ExtrudeGeometry', 'LatheGeometry', 'Shape', 'BufferGeometry', 'BufferAttribute', 'Float32BufferAttribute',
-  'MeshToonMaterial', 'MeshBasicMaterial', 'MeshLambertMaterial', 'MeshStandardMaterial', 'ShaderMaterial',
+  'MeshToonMaterial', 'MeshBasicMaterial', 'MeshLambertMaterial', 'MeshStandardMaterial', 'ShaderMaterial', 'MeshDepthMaterial', 'RGBADepthPacking',
   'DataTexture', 'CanvasTexture', 'Texture',
   'Raycaster', 'Vector2', 'Vector3', 'Vector4', 'Matrix4', 'Quaternion', 'Euler', 'Plane', 'Box3', 'Spherical', 'MathUtils', 'Timer', 'Clock',
   'BackSide', 'FrontSide', 'DoubleSide', 'RepeatWrapping', 'RedFormat', 'RGBAFormat', 'NearestFilter', 'LinearFilter',

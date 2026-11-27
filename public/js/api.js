@@ -33,6 +33,7 @@ export const api = {
   desactivarAvisos: (endpoint) => pedir('POST', '/api/avisos/desactivar', { endpoint }),
   // posponer
   posponer: (cuerpo) => pedir('POST', '/api/posponer', cuerpo),
+  congelar: (fecha) => pedir('POST', '/api/congelar', { fecha }),
   animos: () => pedir('POST', '/api/animos', {}),
   // reto de la semana
   reto: () => pedir('GET', '/api/reto'),
@@ -63,8 +64,12 @@ export const api = {
   guardarFrase: (texto) => pedir('POST', '/api/galaxia/frases', { texto }),
   borrarFrase: (id) => pedir('DELETE', `/api/galaxia/frases/${id}`),
   datoGalaxia: (clave, valor) => pedir('POST', '/api/galaxia/dato', { clave, valor }),
+  regar: (nota) => pedir('POST', '/api/galaxia/regar', nota ? { nota } : {}),
+  compartirMomento: (cuerpo) => pedir('POST', '/api/galaxia/momento', cuerpo),
+  borrarMomento: () => pedir('DELETE', '/api/galaxia/momento'),
 };
 
+export const urlMomento = (quien, v) => `/api/galaxia/momento/${quien}?v=${encodeURIComponent(v)}`;
 export const urlRecuerdo = (id, v, mini = false) => `/api/galaxia/recuerdos/${id}/foto?v=${encodeURIComponent(v)}${mini ? '&mini=1' : ''}`;
 
 export const urlReto = (semana, clave, v) => `/api/reto/imagen/${semana}/${clave}?v=${encodeURIComponent(v)}`;

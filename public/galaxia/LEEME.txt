@@ -3,8 +3,13 @@ La galaxia secreta: los archivos que van aquí
 
 Pon estos archivos en esta carpeta (public/galaxia/) con estos nombres exactos:
 
-  musica.mp3     La música de fondo de la galaxia (suena en bucle, entra y sale suavecito).
-                 Mientras no esté, suenan campanitas de viento hechas por la app.
+  musica.mp3, musica-1.mp3, musica-2.mp3 … musica-30.mp3
+                 La música de fondo de la galaxia. Puedes poner una o varias: cada vez
+                 que se entra suena una al azar y, cuando termina, sigue otra (si hay una
+                 sola, se repite). Entra y sale suavecito. Pueden faltar números.
+                 Mientras no haya ninguna, suenan campanitas de viento hechas por la app.
+                 Cuando suena musica-1.mp3 sale una notita: "La primera canción que me
+                 dedicaste" (una vez en cada aparato; se cambia en js/galaxia/textos.js).
 
   ruptura.mp3    El sonido de la pantalla rompiéndose (al entrar a la galaxia).
                  Mientras no esté, la app arma uno con vidrio y campanitas.

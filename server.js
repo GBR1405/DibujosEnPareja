@@ -234,7 +234,8 @@ app.use((req, res, next) => {
       // La radio: el audio viene directo de cada emisora (cualquier https). Solo afecta a
       // <audio>, que no puede ejecutar código. 'self': la música de la galaxia (también
       // en tu computadora, que es http).
-      + "media-src 'self' https:",
+      // blob:: escuchar la nota de voz que acabas de grabar, antes de mandarla.
+      + "media-src 'self' https: blob:",
   });
   next();
 });
@@ -291,14 +292,17 @@ const enGracia = () => F.horaEn(config.zonaHoraria) < config.horasDeGracia;
 async function infoComodines(quien, hoy) {
   const { maximo, porMes, diasAtras } = config.comodines;
   const desde = F.sumarDias(hoy, -diasAtras);
-  const [{ dibujados, primera, usos, pospuestos }, tema] = await Promise.all([
+  const [{ dibujados, primera, usos, pospuestos, congelados }, tema] = await Promise.all([
     base.estadoComodines(quien, desde, hoy),
     temasEntre(desde, hoy),
   ]);
   const mes = hoy.slice(0, 7);
   const quedan = saldo(usos, mes, { maximo, porMes });
-  const hechos = new Set(dibujados);
+  // un día congelado ya está "hecho" (no se recupera ni se vuelve a congelar)
+  const congele = new Set(congelados.map((c) => c.fecha));
+  const hechos = new Set([...dibujados, ...congele]);
   const pospuse = new Set(pospuestos.map((p) => p.fecha));
+  const congelarQuedan = Math.max(0, config.congelar.porMes - congelados.filter((c) => c.mes === mes).length);
   const ventana = [];
   for (let d = 1; d <= diasAtras; d += 1) {
     const fecha = F.sumarDias(hoy, -d);
@@ -313,6 +317,10 @@ async function infoComodines(quien, hoy) {
     proximo: quedan < maximo ? `${siguienteMes(mes)}-01` : null,
     ventana,
     pospuse,
+    congele,
+    hechos,
+    // El congelamiento del día 🧊: cuántos quedan este mes y cuándo llega el próximo.
+    congelar: { quedan: congelarQuedan, porMes: config.congelar.porMes, proximo: congelarQuedan < config.congelar.porMes ? `${siguienteMes(mes)}-01` : null },
     perdidos: ventana.filter((f) => !hechos.has(f) && !pospuse.has(f)).map((fecha) => ({ fecha, tema: tema(fecha), gratis: fecha === ayer && gracia })),
     pendientes: pospuestos
       .filter((p) => p.fecha !== hoy && !hechos.has(p.fecha) && pospuestoATiempo(p.fecha, hoy, gracia))
@@ -417,7 +425,10 @@ async function tocaNovedades(quien) {
   const n = config.novedades;
   if (!n || !n.para.includes(quien)) return null;
   const ajustes = await base.ajustesCasa();
-  return ajustes[claveNovedades(quien)] ? null : { id: n.id, de: n.de };
+  if (ajustes[claveNovedades(quien)]) return null;
+  // lo de la galaxia solo se cuenta si ya la descubrió (para no arruinar el secreto)
+  const galaxia = Boolean((await base.datosGalaxia(quien)).intro);
+  return { id: n.id, de: n.de, galaxia };
 }
 
 app.get('/api/yo', async (req, res) => {
@@ -458,10 +469,11 @@ app.get('/api/hoy', async (req, res) => {
     await base.sincronizarMonedas({ dibujo: G.dibujo, pareja: G.pareja });
     alcanciaRevisada = fecha;
   }
-  const [resumen, comodines, tema] = await Promise.all([
+  const [resumen, comodines, tema, congeladosHoy] = await Promise.all([
     base.resumenDeHoy(fecha, F.sumarDias(fecha, -2)),
     infoComodines(req.yo, fecha),
     temasEntre(fecha, fecha),
+    base.congeladosEntre(fecha, fecha),
   ]);
   const { deHoy, fechasCompletas, reacciones, recientes, pospuestos } = resumen;
   const mio = deHoy.find((f) => f.quien === req.yo);
@@ -504,6 +516,11 @@ app.get('/api/hoy', async (req, res) => {
     // Mis comodines y los días que se me pasaron y todavía puedo recuperar.
     comodines: { quedan: comodines.quedan, maximo: comodines.maximo, proximo: comodines.proximo },
     perdidos: comodines.perdidos,
+    // El congelamiento del día 🧊 (y si hoy alguien ya congeló).
+    congelar: {
+      ...comodines.congelar,
+      hoy: { yo: congeladosHoy.some((c) => c.quien === req.yo), pareja: congeladosHoy.some((c) => c.quien === otra) },
+    },
     posponer: {
       puedo: !porque,
       porque,
@@ -535,6 +552,7 @@ app.post('/api/terminar', async (req, res) => {
       pospuesto = true;
     } else {
       if (info.pospuse.has(fecha)) return res.status(400).json({ error: 'pospuesto_vencido' });
+      if (info.congele.has(fecha)) return res.status(400).json({ error: 'congelado' });
       if (comodin !== true) return res.status(400).json({ error: 'fecha_invalida' });
       if (!info.ventana.includes(fecha)) return res.status(400).json({ error: 'fecha_invalida' });
       if (info.quedan < 1) return res.status(403).json({ error: 'sin_comodines', proximo: info.proximo });
@@ -559,6 +577,24 @@ app.post('/api/terminar', async (req, res) => {
   else if (comodines) await avisarRecuperado(req.yo, fecha);
   else if (pospuesto) await avisarA(parejaDe(req.yo), `${NOMBRES[req.yo]} hizo el dibujo que había pospuesto 💪`, `El del ${F.fechaCorta(fecha)}. ¡La racha sigue!`);
   return res.json({ ok: true, bytes: listo.imagen.length, monedas: ganadas, ...(comodines ? { comodines: comodines.quedan - 1 } : {}) });
+});
+
+// ---- congelar el día 🧊
+// Un día de hoy o de la última semana que no dibujé cuenta para la racha sin dibujarlo.
+// Uno por mes (no se acumulan). No sirve para un día pospuesto que ya se venció (igual
+// que el comodín).
+app.post('/api/congelar', async (req, res) => {
+  const { fecha } = req.body || {};
+  if (!F.esFecha(fecha) || fecha > req.hoy || F.anioDe(fecha) !== F.anioDe(req.hoy)) return res.status(400).json({ error: 'fecha_invalida' });
+  const info = await infoComodines(req.yo, req.hoy);
+  if (info.hechos.has(fecha)) return res.status(409).json({ error: info.congele.has(fecha) ? 'ya_congelado' : 'ya_dibujaste' });
+  if (fecha !== req.hoy && !info.perdidos.some((p) => p.fecha === fecha)) {
+    return res.status(400).json({ error: info.pospuse.has(fecha) ? 'pospuesto' : 'fecha_invalida' });
+  }
+  if (info.congelar.quedan < 1) return res.status(403).json({ error: 'sin_congelar', proximo: info.congelar.proximo });
+  if (!(await base.congelar({ fecha, quien: req.yo, mes: req.hoy.slice(0, 7) }))) return res.status(409).json({ error: 'ya_congelado' });
+  await avisarA(parejaDe(req.yo), `${NOMBRES[req.yo]} congeló ${fecha === req.hoy ? 'el día de hoy' : `el ${F.fechaCorta(fecha)}`} 🧊`, 'Ese día cuenta para la racha sin dibujar. ¡La racha sigue!', { tag: 'congelar' });
+  return res.json({ ok: true, quedan: info.congelar.quedan - 1, proximo: `${siguienteMes(req.hoy.slice(0, 7))}-01` });
 });
 
 // ---- posponer
@@ -670,12 +706,14 @@ app.get('/api/mes/:mes', async (req, res) => {
   const numero = +m[2];
   const desde = `${req.params.mes}-01`;
   const hasta = `${req.params.mes}-31`;
-  const [filas, reacciones, pospuestos, tema] = await Promise.all([
+  const [filas, reacciones, pospuestos, tema, congelados] = await Promise.all([
     base.mes(anio, numero),
     base.reaccionesEntre(desde, hasta),
     base.pospuestosEntre(desde, hasta),
     temasEntre(desde, hasta),
+    base.congeladosEntre(desde, hasta),
   ]);
+  const congelado = new Set(congelados.map((c) => `${c.fecha}/${c.quien}`));
   const notas = new Map(reacciones.map((r) => [`${r.fecha}/${r.quien}`, verNota(r)]));
   const pospuso = new Map(pospuestos.map((p) => [`${p.fecha}/${p.quien}`, sinQuien(p)]));
   const gracia = enGracia();
@@ -704,6 +742,7 @@ app.get('/api/mes/:mes', async (req, res) => {
       tema: futuro ? null : tema(fecha),
       temaElegidoPor: futuro ? null : tema.quienEligio(fecha),
       pospuesto: { yo: miPospuesto, pareja: pospuso.get(`${fecha}/${otra}`) || null, pendiente: Boolean(pendiente) },
+      congelado: { yo: congelado.has(`${fecha}/${req.yo}`), pareja: congelado.has(`${fecha}/${otra}`) },
       yo: mio ? { v: mio.creado, mini: url(mio.mini), nota: notas.get(`${fecha}/${req.yo}`) || null, recuperado: mio.recuperado } : null,
       pareja: suyo ? {
         v: suyo.creado, visible, mini: visible ? url(suyo.mini) : null, nota: (visible && notas.get(`${fecha}/${otra}`)) || null, recuperado: suyo.recuperado,
@@ -1014,8 +1053,8 @@ const sinFoto = ({ foto, ...r }) => ({ ...r, foto: foto ? r.creado : null }); //
 
 app.get('/api/galaxia', async (req, res) => {
   const otra = parejaDe(req.yo);
-  const [recuerdos, frases, estrellas, datos] = await Promise.all([
-    base.recuerdos(), base.frases(), base.estrellas(req.yo), base.datosGalaxia(req.yo),
+  const [recuerdos, frases, estrellas, datos, riegos, momentos] = await Promise.all([
+    base.recuerdos(), base.frases(), base.estrellas(req.yo), base.datosGalaxia(req.yo), base.riegos(), base.momentos(),
   ]);
   const deHoy = estrellas.find((e) => e.fecha === req.hoy) || null;
   res.set('Cache-Control', 'no-store');
@@ -1034,6 +1073,11 @@ app.get('/api/galaxia', async (req, res) => {
       mias: frases.filter((f) => f.de === req.yo && f.para === otra).map(({ id, texto, creado }) => ({ id, texto, creado })),
     },
     datos,
+    // La plantita de los dos: todos los riegos (con sus hojitas).
+    jardin: { riegos },
+    // Los momentos (24 horas) de cada quien que siguen vivos.
+    momentos,
+    momento: GALAXIA.MOMENTO,
     largos: GALAXIA.LARGO,
   });
 });
@@ -1104,6 +1148,73 @@ app.post('/api/galaxia/frases', async (req, res) => {
 app.delete('/api/galaxia/frases/:id', async (req, res) => {
   if (!(await base.borrarFrase(Number(req.params.id), req.yo))) return res.status(404).json({ error: 'no_existe' });
   return res.json({ ok: true });
+});
+
+// Regar la plantita (una vez por día cada quien), con una hojita opcional para el otro.
+app.post('/api/galaxia/regar', async (req, res) => {
+  const nota = req.body?.nota ? leerTexto(req.body.nota, GALAXIA.LARGO.hoja) : null;
+  if (nota === undefined) return res.status(400).json({ error: 'nota_invalida' });
+  if (!(await base.regar({ fecha: req.hoy, quien: req.yo, nota: nota || null }))) return res.status(409).json({ error: 'ya_regada' });
+  const otra = parejaDe(req.yo);
+  const riegos = await base.riegos();
+  // Si el otro todavía no la riega hoy, le llega un aviso (solo si ya conoce la galaxia).
+  if (!riegos.some((r) => r.fecha === req.hoy && r.quien === otra) && await descubrio(otra)) {
+    await avisarA(otra, `${NOMBRES[req.yo]} regó su plantita 💧`, nota ? 'Te dejó una hojita colgada 🌿 Ve a verla.' : '¿La riegas tú también? Así le sale una flor 🌸', { tag: 'jardin' });
+  }
+  return res.json({ ok: true, riegos });
+});
+
+// ---- momentos (el planeta reloj): una foto o una nota de voz que dura 24 horas
+// El audio llega como WAV (la app lo graba así, para que suene en todos los teléfonos).
+function leerAudio(texto) {
+  const m = /^data:audio\/(wav|x-wav|wave);base64,([A-Za-z0-9+/]+={0,2})$/.exec(typeof texto === 'string' && texto.length < 2_400_000 ? texto : '');
+  if (!m) return null;
+  const buffer = Buffer.from(m[2], 'base64');
+  // un WAV de verdad: "RIFF....WAVE"
+  if (buffer.length < 44 || buffer.toString('ascii', 0, 4) !== 'RIFF' || buffer.toString('ascii', 8, 12) !== 'WAVE') return null;
+  if (buffer.length > GALAXIA.MOMENTO.maxVozKB * 1024) return null;
+  return buffer;
+}
+
+app.post('/api/galaxia/momento', async (req, res) => {
+  const { tipo, datos } = req.body || {};
+  const texto = req.body?.texto ? leerTexto(req.body.texto, GALAXIA.LARGO.momento) : null;
+  if (texto === undefined) return res.status(400).json({ error: 'texto_invalido' });
+  let guardar;
+  if (tipo === 'foto') {
+    const buffer = leerDataUrl(datos);
+    const fotos = buffer && await comprimirFoto(buffer);
+    if (!fotos) return res.status(400).json({ error: 'foto_invalida' });
+    guardar = { datos: fotos.foto, mime: 'image/webp' };
+  } else if (tipo === 'voz') {
+    const audio = leerAudio(datos);
+    if (!audio) return res.status(400).json({ error: 'audio_invalido' });
+    guardar = { datos: audio, mime: 'audio/wav' };
+  } else {
+    return res.status(400).json({ error: 'tipo_invalido' });
+  }
+  const { creado, vence } = await base.guardarMomento({ quien: req.yo, tipo, ...guardar, texto, horas: GALAXIA.MOMENTO.horas });
+  const otra = parejaDe(req.yo);
+  if (await descubrio(otra)) {
+    await avisarA(otra, `${NOMBRES[req.yo]} compartió un momento ⏳`, tipo === 'voz' ? 'Una nota de voz que dura 24 horas. ¡Escúchala antes de que se vaya!' : 'Una foto que dura 24 horas. ¡Mírala antes de que se vaya!', { tag: 'momento' });
+  }
+  return res.json({ ok: true, momento: { quien: req.yo, tipo, texto, creado, vence, visto: null } });
+});
+
+app.delete('/api/galaxia/momento', async (req, res) => {
+  if (!(await base.borrarMomento(req.yo))) return res.status(404).json({ error: 'no_existe' });
+  return res.json({ ok: true });
+});
+
+app.get('/api/galaxia/momento/:quien', async (req, res) => {
+  const quien = req.params.quien;
+  if (!IDS.includes(quien)) return res.status(404).end();
+  const m = await base.datosMomento(quien);
+  if (!m) return res.status(404).end();
+  // si lo pide la otra persona, queda como visto
+  if (quien !== req.yo) await base.verMomento(quien);
+  res.set({ 'Content-Type': m.mime, 'Cache-Control': 'private, no-store' });
+  return res.send(m.datos);
 });
 
 // Lo que se recuerda de la galaxia: { clave, valor } (ver lib/galaxia.js).

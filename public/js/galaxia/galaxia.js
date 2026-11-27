@@ -1,13 +1,15 @@
 // La galaxia secreta (#/galaxia): el rincón de las estrellas de Eli.
 //
 // Se llega rompiendo la pantalla de Hoy (grieta.js). Es un cielo en 3D (cielo.js) con
-// cinco planetas, cada uno abre algo:
+// siete planetas, cada uno abre algo:
 //
 //   📖 Nuestra historia     los recuerdos de los dos, con fotos (recuerdos.js)
 //   🫙 Frasco de estrellitas  frases bonitas para cuando dude de su arte (frasco.js)
 //   ✨ Constelaciones        unir estrellas, sin apuro (constelaciones.js)
 //   🪐 Saltitos estelares    saltar de planeta en planeta (saltitos.js)
 //   ⭐ Álbum de stickers     cada día cae una estrella dorada: si la atrapas, sticker (album.js)
+//   🌱 Nuestra plantita      una planta de los dos: se riega cada día y crece (jardin.js)
+//   ⏳ Momentos              una foto o nota de voz que dura 24 horas (momento.js)
 //
 // La primera vez, Estelita da la bienvenida. La música (public/galaxia/musica.mp3) suena
 // mientras estés aquí.
@@ -17,17 +19,21 @@ import { h, aviso, svg } from '../ui.js';
 import { app, navegar, cargarImagen } from '../comun.js';
 import { vieneDeRomper } from './grieta.js';
 import * as sonido from './sonido.js';
-import { bienvenida, dichos, INICIO } from './textos.js';
+import { bienvenida, dichos, INICIO, JARDIN, CANCIONES } from './textos.js';
+import { resumenJardin } from './jardin.js';
+import { hayNuevo } from './momento.js';
 import { animacionDeInicio } from './inicio.js';
 import { ponerRaiz, dialogo, burbujaEn, chispitas, elegir, esperar, granoDePelicula, azar } from './marco.js';
 
-const PLANETAS = ['recuerdos', 'frasco', 'constelaciones', 'saltitos', 'album'];
+const PLANETAS = ['recuerdos', 'frasco', 'constelaciones', 'jardin', 'saltitos', 'album', 'momento'];
 const NOMBRES = {
   recuerdos: ['📖', 'Nuestra historia'],
   frasco: ['🫙', 'Frasco de estrellitas'],
   constelaciones: ['✨', 'Constelaciones'],
   saltitos: ['🪐', 'Saltitos estelares'],
   album: ['⭐', 'Álbum de stickers'],
+  jardin: ['🌱', 'Nuestra plantita'],
+  momento: ['⏳', 'Momentos'],
 };
 const MODULOS = {
   recuerdos: () => import('./recuerdos.js'),
@@ -35,7 +41,21 @@ const MODULOS = {
   constelaciones: () => import('./constelaciones.js'),
   saltitos: () => import('./saltitos.js'),
   album: () => import('./album.js'),
+  jardin: () => import('./jardin.js'),
+  momento: () => import('./momento.js'),
 };
+
+// Los datos se pueden pedir antes (mientras se está rompiendo la pantalla), así al entrar
+// ya están y el 3D se arma enseguida (debajo del destello de la ruptura).
+let datosPrevios = null;
+export function precargarDatos() {
+  if (datosPrevios) return;
+  const pedido = api.galaxia();
+  datosPrevios = pedido;
+  pedido.catch(() => { if (datosPrevios === pedido) datosPrevios = null; });
+  // si al final no se entra, que no se use algo viejo
+  setTimeout(() => { if (datosPrevios === pedido) datosPrevios = null; }, 30000);
+}
 
 // Los estilos de la galaxia van aparte (no hace falta bajarlos para usar la app).
 let estilos = null;
@@ -57,7 +77,9 @@ const ICONO_SONIDO = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.
 const ICONO_MUDO = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z" fill="currentColor"/><path d="M16 9.5l5 5M21 9.5l-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
 
 export async function pantallaGalaxia(cont, vigente) {
-  const [datos] = await Promise.all([api.galaxia(), cargarEstilos()]);
+  const pedido = datosPrevios || api.galaxia();
+  datosPrevios = null;
+  const [datos] = await Promise.all([pedido, cargarEstilos()]);
   if (!vigente()) return undefined;
   const { yo, pareja } = app.sesion;
   const duena = datos.duena === yo.id ? yo : pareja;
@@ -71,11 +93,13 @@ export async function pantallaGalaxia(cont, vigente) {
   // ---------------------------------------------------------------- lo de HTML
   const etiquetas = {};
   const cuentaAlbum = h('span', { class: 'gx-etiqueta-cuenta' });
+  const gotaJardin = h('span', { class: 'gx-etiqueta-cuenta gx-etiqueta-gota', 'aria-label': 'Todavía no la riegas hoy' }, '💧');
+  const nuevoMomento = h('span', { class: 'gx-etiqueta-cuenta gx-etiqueta-nuevo' }, 'nuevo');
   const capaEtiquetas = h('div', { class: 'gx-etiquetas' }, PLANETAS.map((id) => {
     const [emoji, nombre] = NOMBRES[id];
     const b = h('button', { type: 'button', class: `gx-etiqueta gx-etiqueta-${id}`, onclick: () => abrir(id) },
       h('span', { class: 'gx-etiqueta-emoji', 'aria-hidden': 'true' }, emoji), h('span', { class: 'gx-etiqueta-nombre' }, nombre),
-      id === 'album' && cuentaAlbum);
+      id === 'album' && cuentaAlbum, id === 'jardin' && gotaJardin, id === 'momento' && nuevoMomento);
     etiquetas[id] = b;
     return b;
   }));
@@ -108,6 +132,24 @@ export async function pantallaGalaxia(cont, vigente) {
   // ---------------------------------------------------------------- sonido
   // (la música empieza cuando aparece la galaxia: la primera vez, después del mensaje)
   const quitarDesbloqueo = sonido.instalarDesbloqueo();
+  // Algunas canciones traen una notita fugaz (una sola vez en este aparato).
+  let relojCancion = null;
+  const quitarCancion = sonido.alSonarCancion((nombre) => {
+    const texto = CANCIONES[nombre];
+    const clave = `garabatos-cancion-${nombre}`;
+    let vista = false;
+    try { vista = localStorage.getItem(clave) === '1'; } catch { /* sin almacenamiento */ }
+    if (!texto || vista || !vigente()) return;
+    try { localStorage.setItem(clave, '1'); } catch { /* igual sale */ }
+    const nota = h('div', { class: 'gx-nota-cancion', role: 'status' },
+      h('span', { class: 'gx-nota-cancion-notas', 'aria-hidden': 'true' }, h('i', null, '♪'), h('i', null, '♫'), h('i', null, '♪')),
+      h('p', { class: 'gx-nota-cancion-texto' }, texto),
+      h('span', { class: 'gx-nota-cancion-corazon', 'aria-hidden': 'true' }, '💛'));
+    raizEl.append(nota);
+    requestAnimationFrame(() => nota.classList.add('visible'));
+    clearTimeout(relojCancion);
+    relojCancion = setTimeout(() => { nota.classList.remove('visible'); nota.classList.add('se-va'); setTimeout(() => nota.remove(), 900); }, 7000);
+  });
   function alternarSonido() {
     sonido.silenciar(!sonido.estaSilenciado());
     pintarSonido();
@@ -161,6 +203,9 @@ export async function pantallaGalaxia(cont, vigente) {
 
   function pintarCuenta() {
     cuentaAlbum.textContent = `${datos.stickers.length}/${datos.totalStickers}`;
+    // la gotita: todavía no la riegas hoy
+    gotaJardin.hidden = datos.jardin.riegos.some((r) => r.fecha === datos.hoy && r.quien === yo.id);
+    nuevoMomento.hidden = !hayNuevo(datos.momentos, yo.id);
   }
   pintarCuenta();
 
@@ -182,6 +227,8 @@ export async function pantallaGalaxia(cont, vigente) {
   function alCambiar({ constelacion = null } = {}) {
     pintarCuenta();
     if (cielo) cielo.ponerConstelaciones(datos.datos.constelaciones || [], { nueva: constelacion });
+    if (cielo) cielo.ponerJardin(resumenJardin(datos.jardin.riegos, datos.hoy));
+    if (cielo) cielo.ponerMomento({ nuevo: hayNuevo(datos.momentos, yo.id) });
     ponerBurbujas();
   }
 
@@ -287,6 +334,16 @@ export async function pantallaGalaxia(cont, vigente) {
       await esperar(300);
       await dialogo(bienvenida(estado));
       if (!vigente()) return;
+    } else if (!datos.datos.jardin) {
+      // Ya conocía la galaxia: Estelita le cuenta que hay un planeta nuevo.
+      await esperar(400);
+      if (cielo) cielo.saltar('jardin');
+      await dialogo(JARDIN.nueva);
+      if (!vigente()) return;
+    }
+    if (!datos.datos.jardin) {
+      datos.datos.jardin = true;
+      api.datoGalaxia('jardin', true).catch(() => {});
     }
     if (!datos.estrella.atrapada) {
       mostrarPie('🌠 Hoy va a caer una estrella dorada… ¡atrápala!', 9000);
@@ -302,6 +359,8 @@ export async function pantallaGalaxia(cont, vigente) {
     cielo = null;
     sonido.dormir({ fundido: 0.6 });
     quitarDesbloqueo();
+    quitarCancion();
+    clearTimeout(relojCancion);
     ponerRaiz(null);
     document.body.classList.remove('en-galaxia');
   };

@@ -1,0 +1,391 @@
+/* ================================================================
+   Garabatos · tema "algodón de azúcar"
+   Encima de estilos.css. La app deja de ser un cuaderno con trazos de tinta y se vuelve
+   un mundito de dulce: un cielo de auroras pastel que se mueve despacito (con estrellitas
+   que titilan), superficies como de plastilina (brillo arriba, grosor abajo, sombra suave
+   de color), botones como caramelos que se aplastan al tocarlos y una barra flotante
+   (un "dock") con una pastilla que se desliza. Los colores, las letras y la tinta ciruela
+   del texto son los mismos. Todo respeta "reducir movimiento" del teléfono.
+   ================================================================ */
+
+:root {
+  --cielo: #f3efff;
+  --resorte: cubic-bezier(.3, 1.55, .5, 1);
+  --suave: cubic-bezier(.2, .9, .3, 1);
+  --brillo-arriba: linear-gradient(180deg, rgba(255, 255, 255, .62), rgba(255, 255, 255, 0) 58%);
+  --vidrio: rgba(255, 255, 255, .72);
+  --radio: 26px;
+}
+
+html { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: optimizeLegibility; }
+body, body[data-racha] { background-color: #f3efff; background-image: none; }
+body.en-galaxia { background-color: #050816; }
+::selection { background: var(--fresa-2); color: var(--tinta); }
+
+/* ---------------------------------------------------------------- el cielo de algodón */
+/* (body::before es el brillo rosado de la racha: este cielo va en su propio elemento,
+   .algodon-cielo, que pone movimiento.js) */
+.algodon-cielo, .algodon-cielo::after {
+  position: fixed;
+  z-index: -2;
+  pointer-events: none;
+}
+.algodon-cielo {
+  inset: -30%;
+  background:
+    radial-gradient(38% 30% at 22% 18%, rgba(255, 196, 222, .85), transparent 70%),
+    radial-gradient(34% 28% at 80% 26%, rgba(196, 214, 255, .8), transparent 70%),
+    radial-gradient(40% 34% at 70% 78%, rgba(255, 226, 190, .75), transparent 70%),
+    radial-gradient(36% 30% at 20% 82%, rgba(190, 240, 222, .75), transparent 70%),
+    radial-gradient(50% 40% at 50% 50%, rgba(224, 214, 255, .7), transparent 75%);
+  animation: algodon-cielo 38s ease-in-out infinite alternate;
+  will-change: transform;
+}
+.algodon-cielo::after {
+  content: "";
+  inset: 30%;
+  background:
+    radial-gradient(circle at 12% 22%, #fff 0 1.4px, transparent 2px),
+    radial-gradient(circle at 86% 14%, #fff 0 1.8px, transparent 2.4px),
+    radial-gradient(circle at 64% 42%, #fff 0 1.2px, transparent 1.8px),
+    radial-gradient(circle at 30% 64%, #fff 0 1.6px, transparent 2.2px),
+    radial-gradient(circle at 90% 70%, #fff 0 1.3px, transparent 1.9px),
+    radial-gradient(circle at 46% 88%, #fff 0 1.5px, transparent 2.1px);
+  filter: drop-shadow(0 0 3px rgba(255, 255, 255, .9));
+  animation: algodon-titila 5s ease-in-out infinite alternate;
+}
+@keyframes algodon-cielo {
+  0% { transform: translate3d(0, 0, 0) rotate(0deg) scale(1); }
+  50% { transform: translate3d(4%, -3%, 0) rotate(8deg) scale(1.06); }
+  100% { transform: translate3d(-3%, 4%, 0) rotate(-6deg) scale(1.02); }
+}
+@keyframes algodon-titila { from { opacity: .35; } to { opacity: 1; } }
+body.modo-dibujo .algodon-cielo::after, body.en-galaxia .algodon-cielo { display: none; }
+
+/* ---------------------------------------------------------------- superficies de plastilina */
+.tema, .reto-tarjeta, .pregunta, .perdidos, .pospuesto, .pendiente, .control-avisos, .quien,
+.sobre, .tienda-item, .decorar-item, .carta-papel, .historial-item, .respuesta-texto, .aviso-anio,
+.mascota-globo, .burbuja-texto, .panel-reaccion, .posponer-motivo, .radio, .casa-ayuda, .papel-carga,
+.dia, .perfil, .volver, .mes-flecha, .comodines-chip, .monedas-chip, button.racha, .chip, .tema-chip {
+  background-image: var(--brillo-arriba);
+}
+.tema, .reto-tarjeta, .pregunta, .perdidos, .pospuesto, .pendiente, .control-avisos, .carta-papel, .sobre, .papel-carga {
+  border: 1.5px solid rgba(255, 255, 255, .9);
+  border-radius: var(--radio);
+  box-shadow: var(--sombra);
+}
+.quien, .historial-item, .respuesta-texto, .posponer-motivo { border-color: rgba(255, 255, 255, .9); box-shadow: var(--sombra-chica); }
+
+/* el tema del día: una gomita gigante */
+.tema {
+  border-radius: 34px;
+  background-color: #ffd86b;
+  background-image:
+    radial-gradient(120% 90% at 20% 0%, rgba(255, 255, 255, .7), transparent 55%),
+    linear-gradient(160deg, #ffe48e, #ffc94d 60%, #ffb347);
+  box-shadow: 0 26px 46px -22px rgba(255, 150, 40, .75), 0 6px 14px -6px rgba(200, 110, 20, .3), inset 0 -7px 0 rgba(170, 90, 10, .14), inset 0 3px 0 rgba(255, 255, 255, .8);
+  transform: rotate(-1deg);
+  animation: algodon-flota 6s ease-in-out infinite;
+}
+.tema::before { opacity: .75; filter: saturate(.9); }
+@keyframes algodon-flota { 50% { transform: rotate(-1.6deg) translateY(-4px); } }
+.tema-texto { text-shadow: 0 2px 0 rgba(255, 255, 255, .55); }
+
+/* ---------------------------------------------------------------- botones de caramelo */
+.boton {
+  --glow: rgba(146, 110, 200, .45);
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  border: 0;
+  padding-bottom: .68em;
+  background-image: var(--brillo-arriba);
+  box-shadow: 0 16px 26px -14px var(--glow), inset 0 -5px 0 rgba(58, 39, 69, .16), inset 0 2px 0 rgba(255, 255, 255, .75);
+  transition: transform .4s var(--resorte), box-shadow .25s ease, filter .2s ease;
+}
+.boton.fresa { --glow: rgba(255, 90, 130, .7); background-color: #ff7b9c; }
+.boton.sol { --glow: rgba(255, 170, 40, .65); }
+.boton.menta { --glow: rgba(40, 180, 140, .6); }
+.boton.blanco { --glow: rgba(110, 80, 160, .45); background-color: #fff; }
+.boton.grande::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -60%;
+  width: 38%;
+  z-index: -1;
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, .5), transparent);
+  transform: skewX(-18deg);
+  animation: algodon-destello 5s ease-in-out 1.2s infinite;
+  pointer-events: none;
+}
+@keyframes algodon-destello { 0%, 72% { left: -60%; } 100% { left: 130%; } }
+.boton:active:not(:disabled), .boton.chico:active:not(:disabled) {
+  transform: translateY(3px) scale(.97, .94);
+  box-shadow: 0 6px 12px -8px var(--glow), inset 0 -2px 0 rgba(58, 39, 69, .14), inset 0 2px 0 rgba(255, 255, 255, .6);
+  transition-duration: .1s;
+}
+.boton.chico { box-shadow: 0 10px 18px -12px var(--glow), inset 0 -4px 0 rgba(58, 39, 69, .15), inset 0 2px 0 rgba(255, 255, 255, .75); }
+@media (hover: hover) and (pointer: fine) {
+  .boton:hover:not(:disabled) { transform: translateY(-2px); filter: brightness(1.04); }
+  .reto-tarjeta:hover, .pregunta:hover, .perdido:hover, .dia.con-dibujos:hover, .sobre:hover, .tienda-item:hover { transform: translateY(-3px); }
+}
+.posponer-boton { border-radius: 999px; background: rgba(255, 255, 255, .55); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); transition: transform .35s var(--resorte); }
+.posponer-boton:active { transform: scale(.95); }
+
+/* chips, botoncitos redondos */
+.comodines-chip, .monedas-chip, button.racha, .perfil, .volver, .mes-flecha {
+  border-color: rgba(255, 255, 255, .9);
+  box-shadow: var(--sombra-chica);
+  transition: transform .35s var(--resorte), box-shadow .25s ease;
+}
+.comodines-chip:active, .monedas-chip:active, .perfil:active, .volver:active, .mes-flecha:active:not(:disabled), button.racha:active { transform: scale(.9); }
+.perfil .cara { transition: transform .5s var(--resorte); }
+.perfil:active .cara { transform: rotate(-12deg) scale(1.08); }
+
+/* tarjetas que se levantan y se aplastan */
+.reto-tarjeta, .pregunta, .perdidos, .pospuesto, .pendiente, .control-avisos, .polaroid, .sobre, .tienda-item, .decorar-item, .perdido, .quien {
+  transition: transform .45s var(--resorte), box-shadow .3s ease;
+}
+.reto-tarjeta:active, .tienda-item:active, .decorar-item:active, .sobre:active, .perdido:active { transform: scale(.97); transition-duration: .1s; }
+.perdido { border-color: rgba(255, 255, 255, .9); border-radius: 20px; background-image: var(--brillo-arriba); box-shadow: var(--sombra-chica); }
+
+/* las caritas de quién ya dibujó saludan */
+.quien.listo .cara { animation: algodon-saluda 2.6s ease-in-out infinite; transform-origin: 50% 90%; }
+@keyframes algodon-saluda { 0%, 80%, 100% { transform: rotate(0); } 86% { transform: rotate(-10deg); } 93% { transform: rotate(8deg); } }
+
+/* los dibujos: polaroids que flotan */
+.polaroid { border-color: rgba(255, 255, 255, .95); box-shadow: 0 22px 40px -20px rgba(92, 64, 140, .6), 0 3px 8px -3px rgba(92, 64, 140, .2); }
+
+/* ---------------------------------------------------------------- el dock de abajo */
+.nav {
+  left: 12px;
+  right: 12px;
+  bottom: calc(10px + var(--abajo));
+  max-width: 520px;
+  margin: 0 auto;
+  padding: 7px;
+  border: 1.5px solid rgba(255, 255, 255, .95);
+  border-radius: 30px;
+  background: rgba(255, 255, 255, .7);
+  -webkit-backdrop-filter: blur(18px) saturate(1.6);
+  backdrop-filter: blur(18px) saturate(1.6);
+  box-shadow: 0 20px 40px -18px rgba(92, 64, 140, .55), 0 2px 8px -2px rgba(92, 64, 140, .15), inset 0 1.5px 0 #fff;
+  isolation: isolate;
+}
+.nav-item { position: relative; z-index: 1; border: 0; border-radius: 22px; transition: color .3s ease, transform .4s var(--resorte); }
+.nav-item:active { transform: scale(.9); }
+.nav-item.activa { border: 0; background: var(--sol); background-image: var(--brillo-arriba); box-shadow: var(--sombra-chica); }
+.nav.con-pildora .nav-item.activa { background: transparent; box-shadow: none; }
+.nav-item.activa .icono { animation: algodon-icono .6s var(--resorte); }
+@keyframes algodon-icono { 0% { transform: scale(.6) rotate(-14deg); } 60% { transform: scale(1.2) rotate(6deg); } }
+.nav-pildora {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  border-radius: 22px;
+  background: linear-gradient(180deg, #ffe48e, #ffc94d);
+  box-shadow: 0 10px 20px -10px rgba(255, 160, 40, .8), inset 0 -3px 0 rgba(170, 90, 10, .16), inset 0 2px 0 rgba(255, 255, 255, .8);
+  pointer-events: none;
+  transition: transform .6s var(--resorte), width .45s var(--suave), height .45s var(--suave);
+}
+.pantalla { padding-bottom: calc(112px + var(--abajo)); }
+
+/* ---------------------------------------------------------------- pantallas que entran */
+.aparece {
+  animation: algodon-aparece .66s var(--suave) both;
+  animation-delay: calc(var(--i, 0) * 55ms);
+}
+@keyframes algodon-aparece {
+  from { opacity: 0; transform: translateY(22px) scale(.95); filter: blur(4px); }
+  60% { filter: blur(0); }
+}
+
+/* ---------------------------------------------------------------- hojas */
+.fondo-hoja {
+  background: rgba(70, 50, 110, .28);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  animation: entra .25s ease;
+}
+.hoja {
+  border: 1.5px solid rgba(255, 255, 255, .95);
+  border-bottom: 0;
+  border-radius: 36px 36px 0 0;
+  background: linear-gradient(180deg, #fffdfb, #faf6ff);
+  box-shadow: 0 -24px 60px -24px rgba(92, 64, 140, .55), inset 0 2px 0 #fff;
+  animation: algodon-hoja .6s cubic-bezier(.2, 1.25, .35, 1);
+}
+@keyframes algodon-hoja { from { transform: translateY(75%); } }
+.hoja > * { animation: algodon-aparece .5s var(--suave) both; }
+.hoja > :nth-child(2) { animation-delay: .06s; }
+.hoja > :nth-child(3) { animation-delay: .12s; }
+.hoja > :nth-child(4) { animation-delay: .18s; }
+.hoja > :nth-child(n+5) { animation-delay: .22s; }
+.fondo-hoja.se-va { transition: opacity .25s ease; }
+.fondo-hoja.se-va .hoja { transform: translateY(40%); transition: transform .25s ease-in; }
+.hoja-asa { width: 42px; height: 5px; background: rgba(58, 39, 69, .14); }
+
+/* ---------------------------------------------------------------- avisos de arriba */
+.aviso {
+  border: 1.5px solid rgba(255, 255, 255, .95);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .82);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 16px 30px -14px rgba(92, 64, 140, .55), inset 0 1.5px 0 #fff;
+  animation: algodon-aviso .6s var(--resorte);
+}
+@keyframes algodon-aviso { from { opacity: 0; transform: translateY(-28px) scale(.8); } }
+.aviso.se-va { opacity: 0; transform: translateY(-14px) scale(.92); }
+
+/* ---------------------------------------------------------------- calendario */
+.dia { border-color: rgba(255, 255, 255, .95); border-radius: 18px; box-shadow: var(--sombra-chica); }
+.dia.futuro { border: 1.5px dashed var(--linea-fuerte); background: rgba(255, 255, 255, .3); box-shadow: none; }
+.dia.hoy { background-color: #ffd86b; box-shadow: 0 14px 24px -12px rgba(255, 160, 40, .8), inset 0 -4px 0 rgba(170, 90, 10, .16), inset 0 2px 0 rgba(255, 255, 255, .8); }
+.mes .dia { animation: algodon-pop .45s var(--resorte) both; animation-delay: calc(var(--i, 0) * 14ms); }
+@keyframes algodon-pop { from { opacity: 0; transform: scale(.6) rotate(-6deg); } }
+.dia.hoy { animation: algodon-pop .45s var(--resorte) both, algodon-late 2.4s ease-in-out 1s infinite; animation-delay: calc(var(--i, 0) * 14ms), 1s; }
+@keyframes algodon-late { 50% { transform: scale(1.05); } }
+.dia { transition: transform .35s var(--resorte), box-shadow .25s; }
+.dia:active:not(:disabled) { transform: scale(.92); }
+.mini { border-color: #fff; box-shadow: 0 6px 12px -6px rgba(92, 64, 140, .5); }
+
+/* ---------------------------------------------------------------- campos */
+.campo, .posponer-texto {
+  border: 1.5px solid var(--linea);
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: inset 0 2px 6px rgba(58, 39, 69, .07);
+  transition: border-color .2s, box-shadow .25s;
+}
+.campo:focus, .posponer-texto:focus { outline: none; border-color: var(--fresa); box-shadow: inset 0 2px 6px rgba(58, 39, 69, .07), 0 0 0 4px rgba(255, 111, 145, .2); }
+
+/* ---------------------------------------------------------------- congelamiento del día 🧊 */
+.congelar-chip { background-color: #e0f4ff; }
+.congelar-chip.gastado { opacity: .55; }
+.comodines-boletos.congelar .boleto.lleno { animation: algodon-hielo 2.4s ease-in-out infinite; }
+@keyframes algodon-hielo { 50% { transform: rotate(-8deg) scale(1.08); filter: drop-shadow(0 0 8px #9fd8ff); } }
+.perdido-fila { display: flex; align-items: stretch; gap: 6px; }
+.perdido-congelar {
+  flex: none;
+  width: 48px;
+  border: 1.5px solid rgba(255, 255, 255, .95);
+  border-radius: 18px;
+  background: #e0f4ff;
+  background-image: var(--brillo-arriba);
+  box-shadow: 0 10px 18px -10px rgba(80, 160, 220, .7), inset 0 -3px 0 rgba(40, 90, 140, .12), inset 0 2px 0 #fff;
+  font-size: 1.3rem;
+  transition: transform .35s var(--resorte);
+}
+.perdido-congelar:active { transform: scale(.9) rotate(-8deg); }
+.perdidos-texto.chiquito { margin-top: .7rem; font-size: .82rem; }
+.congelar-boton { margin-top: .2rem; border-color: #9fd8ff; color: #2f6d97; }
+.quien.congelo { background-color: #e7f6ff; }
+.congelado-nota { padding: .6em .9em; border: 1.5px dashed #9fd8ff; border-radius: 20px; background: rgba(224, 244, 255, .75); }
+.dia-congelado { filter: drop-shadow(0 0 3px rgba(150, 210, 255, .9)); }
+
+@media (prefers-reduced-motion: reduce) {
+  .algodon-cielo, .algodon-cielo::after, .aparece, .tema, .quien.listo .cara, .boton.grande::before, .mes .dia, .dia.hoy { animation: none !important; }
+  .nav-pildora { transition: none; }
+}
+
+/* ---------------------------------------------------------------- el regalo de novedades 🎁 */
+.regalo {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: calc(var(--arriba) + 16px) 16px calc(var(--abajo) + 16px);
+  overflow: hidden;
+  background:
+    radial-gradient(60% 45% at 50% 40%, rgba(255, 255, 255, .9), transparent 70%),
+    radial-gradient(50% 40% at 15% 15%, rgba(255, 196, 222, .9), transparent 70%),
+    radial-gradient(50% 40% at 85% 85%, rgba(196, 214, 255, .9), transparent 70%),
+    rgba(243, 239, 255, .94);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  opacity: 0;
+  transition: opacity .45s ease;
+}
+.regalo.visible { opacity: 1; }
+.regalo.se-va { opacity: 0; transform: scale(1.04); transition: opacity .4s ease, transform .4s ease; }
+.regalo-escenario {
+  position: relative;
+  width: min(92vw, 420px);
+  height: min(52vh, 420px);
+  cursor: pointer;
+  transition: height .7s cubic-bezier(.2, 1, .3, 1), opacity .5s ease, transform .7s cubic-bezier(.2, 1, .3, 1);
+}
+.regalo-escenario.chiquito { position: absolute; top: calc(var(--arriba) + 4px); height: 110px; opacity: .9; pointer-events: none; }
+.regalo-lienzo { display: block; width: 100%; height: 100%; }
+.regalo-plano { display: grid; place-items: center; height: 100%; font-size: 9rem; animation: algodon-flota 3s ease-in-out infinite; }
+.regalo-escenario.sacude .regalo-plano { animation: regalo-sacude .5s; }
+.regalo-escenario.abierto .regalo-plano { transform: scale(1.2); opacity: 0; transition: all .6s; }
+@keyframes regalo-sacude { 25% { transform: rotate(-12deg) scale(1.05); } 50% { transform: rotate(10deg) scale(.95); } 75% { transform: rotate(-6deg); } }
+.regalo-invita { text-align: center; cursor: pointer; animation: algodon-aparece .7s cubic-bezier(.2, .9, .3, 1) .3s both; transition: opacity .3s, transform .3s; }
+.regalo-invita.fuera { opacity: 0; transform: translateY(20px); pointer-events: none; position: absolute; }
+.regalo-de { margin: 0; font-weight: 600; color: var(--tinta-2); }
+.regalo-titulo { margin: .2rem 0; font-family: var(--display); font-size: 2.3rem; line-height: 1.05; color: var(--tinta); }
+.regalo-pista { margin: 0; font-size: 1rem; color: var(--fresa); font-weight: 600; animation: algodon-late 1.6s ease-in-out infinite; }
+.regalo-saltar { position: absolute; right: 16px; bottom: calc(var(--abajo) + 14px); padding: .4em .9em; border: 0; border-radius: 999px; background: rgba(255, 255, 255, .6); color: var(--tinta-2); font-size: .9rem; }
+.regalo-saltar[hidden] { display: none; }
+
+.diapos {
+  --fondo: #ffd9e6;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  width: min(92vw, 420px);
+  margin-top: 96px;
+  animation: diapos-salen .8s cubic-bezier(.2, 1.3, .35, 1) both;
+}
+@keyframes diapos-salen { from { opacity: 0; transform: translateY(-120px) scale(.4); } }
+.diapo {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-height: min(56vh, 440px);
+  padding: 26px 22px 24px;
+  border: 1.5px solid rgba(255, 255, 255, .95);
+  border-radius: 38px;
+  background: var(--fondo);
+  background-image: radial-gradient(120% 70% at 30% 0%, rgba(255, 255, 255, .75), transparent 60%);
+  box-shadow: 0 30px 60px -26px rgba(92, 64, 140, .55), inset 0 -6px 0 rgba(58, 39, 69, .06), inset 0 2px 0 #fff;
+  text-align: center;
+  transition: background-color .5s ease;
+  touch-action: pan-y;
+}
+.diapo.entra-der { animation: diapo-der .55s cubic-bezier(.2, 1.3, .35, 1) both; }
+.diapo.entra-izq { animation: diapo-izq .55s cubic-bezier(.2, 1.3, .35, 1) both; }
+@keyframes diapo-der { from { opacity: 0; transform: translateX(70px) rotate(6deg) scale(.9); } }
+@keyframes diapo-izq { from { opacity: 0; transform: translateX(-70px) rotate(-6deg) scale(.9); } }
+.diapo-arte { position: relative; display: grid; place-items: center; width: 160px; height: 150px; margin-bottom: 6px; }
+.diapo-arte .cara.grande { width: 120px; height: 120px; animation: algodon-flota 3s ease-in-out infinite; }
+.diapo-emoji { font-size: 6rem; line-height: 1; filter: drop-shadow(0 12px 16px rgba(92, 64, 140, .3)); animation: diapo-boing 2.6s cubic-bezier(.3, 1.5, .5, 1) infinite; }
+@keyframes diapo-boing { 0%, 100% { transform: translateY(0) scale(1); } 20% { transform: translateY(-14px) scale(1.06, .96); } 40% { transform: translateY(0) scale(.96, 1.04); } }
+.diapo-mini { position: absolute; font-size: 1.7rem; animation: diapo-mini 4s ease-in-out infinite; }
+.diapo-mini.m0 { top: 4px; left: 0; }
+.diapo-mini.m1 { top: 18px; right: -4px; animation-delay: -1.3s; }
+.diapo-mini.m2 { bottom: 0; left: 18px; animation-delay: -2.6s; }
+@keyframes diapo-mini { 50% { transform: translateY(-10px) rotate(12deg) scale(1.1); } }
+.diapo-numero { margin: 0; font-size: .8rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: rgba(58, 39, 69, .5); }
+.diapo-titulo { margin: .3rem 0 .5rem; font-family: var(--display); font-size: 1.9rem; font-weight: 400; line-height: 1.05; color: var(--tinta); text-wrap: balance; }
+.diapo-texto { margin: 0; font-size: 1.06rem; line-height: 1.45; color: var(--tinta); text-wrap: pretty; }
+.diapo-pie { display: flex; align-items: center; gap: 10px; }
+.diapo-flecha { flex: none; width: 48px; height: 48px; border: 1.5px solid rgba(255, 255, 255, .95); border-radius: 50%; background: #fff; background-image: var(--brillo-arriba); box-shadow: var(--sombra-chica); font-family: var(--display); font-size: 1.6rem; color: var(--tinta); transition: transform .35s var(--resorte), opacity .2s; }
+.diapo-flecha:disabled { opacity: .3; }
+.diapo-flecha:active:not(:disabled) { transform: scale(.88); }
+.diapo-puntos { display: flex; flex: 1; justify-content: center; gap: 6px; }
+.diapo-puntos span { width: 8px; height: 8px; border-radius: 999px; background: rgba(58, 39, 69, .18); transition: width .4s var(--resorte), background .3s; }
+.diapo-puntos span.activo { width: 22px; background: var(--fresa); }
+.diapo-siguiente { flex: none; font-size: 1.05rem; }
+@media (prefers-reduced-motion: reduce) {
+  .diapo, .diapos, .diapo-emoji, .diapo-mini, .regalo-pista { animation: none !important; }
+}

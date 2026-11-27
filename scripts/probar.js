@@ -810,9 +810,67 @@ function servidorAparte(env) {
     assert.equal((await dato({ clave: 'constelaciones', valor: ['<script>'] })).estado, 400);
     assert.deepEqual((await pedir('GET', '/api/galaxia', { cookie: B.cookie })).datos.datos, { intro: true, constelaciones: ['corazon', 'gatito'], saltitos: { mejor: 12, estrellas: 40 } }); paso('la galaxia recuerda lo de los juegos (solo lo que debe)');
 
+    console.log('La plantita 🌱');
+    const regar = (cookie, cuerpo = {}) => pedir('POST', '/api/galaxia/regar', { cookie, cuerpo });
+    assert.equal((await regar(A.cookie, { nota: 'x'.repeat(91) })).estado, 400);
+    const riego1 = await regar(A.cookie, { nota: 'Para ti, mi amor 🌿' });
+    assert.equal(riego1.estado, 200);
+    assert.equal((await regar(A.cookie)).estado, 409); paso('cada quien riega la plantita una sola vez por día (con una hojita opcional)');
+    assert.equal((await regar(B.cookie)).estado, 200);
+    const jardin = (await pedir('GET', '/api/galaxia', { cookie: B.cookie })).datos.jardin.riegos.filter((r) => r.fecha === hoy);
+    assert.deepEqual(jardin.map((r) => [r.quien, r.nota]).sort(), [['dos', null], ['uno', 'Para ti, mi amor 🌿']]); paso('los riegos de los dos (y las hojitas) se ven en la galaxia');
+
+    console.log('Momentos ⏳');
+    const momento = (cookie, cuerpo) => pedir('POST', '/api/galaxia/momento', { cookie, cuerpo });
+    assert.equal((await momento(A.cookie, { tipo: 'video', datos: 'x' })).estado, 400);
+    assert.equal((await momento(A.cookie, { tipo: 'voz', datos: 'data:audio/wav;base64,AAAA' })).estado, 400);
+    const m1 = await momento(A.cookie, { tipo: 'foto', datos: await dibujo({ ancho: 400, alto: 300 }), texto: 'El cielo de hoy' });
+    assert.equal(m1.estado, 200);
+    let gm = (await pedir('GET', '/api/galaxia', { cookie: B.cookie })).datos.momentos;
+    assert.deepEqual(gm.map((m) => [m.quien, m.tipo, m.texto, m.visto]), [['uno', 'foto', 'El cielo de hoy', null]]);
+    assert.equal(new Date(gm[0].vence) - new Date(gm[0].creado), 24 * 3600000); paso('un momento (foto) dura 24 horas');
+    const fotoM = await pedir('GET', '/api/galaxia/momento/uno', { cookie: B.cookie });
+    assert.equal(fotoM.cabeceras.get('content-type'), 'image/webp');
+    assert.ok((await pedir('GET', '/api/galaxia', { cookie: A.cookie })).datos.momentos[0].visto); paso('cuando la pareja lo ve, queda como visto');
+    const muestras = 1600;
+    const wav = Buffer.alloc(44 + muestras * 2);
+    wav.write('RIFF', 0); wav.writeUInt32LE(36 + muestras * 2, 4); wav.write('WAVE', 8); wav.write('fmt ', 12); wav.writeUInt32LE(16, 16);
+    wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22); wav.writeUInt32LE(16000, 24); wav.writeUInt32LE(32000, 28); wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34);
+    wav.write('data', 36); wav.writeUInt32LE(muestras * 2, 40);
+    assert.equal((await momento(A.cookie, { tipo: 'voz', datos: `data:audio/wav;base64,${wav.toString('base64')}` })).estado, 200);
+    gm = (await pedir('GET', '/api/galaxia', { cookie: B.cookie })).datos.momentos;
+    assert.deepEqual(gm.map((m) => [m.quien, m.tipo, m.visto]), [['uno', 'voz', null]]);
+    assert.equal((await pedir('GET', '/api/galaxia/momento/uno', { cookie: B.cookie })).cabeceras.get('content-type'), 'audio/wav'); paso('una nota de voz nueva reemplaza a la foto (uno por persona)');
+    assert.equal((await pedir('DELETE', '/api/galaxia/momento', { cookie: B.cookie })).estado, 404);
+    assert.equal((await pedir('DELETE', '/api/galaxia/momento', { cookie: A.cookie })).estado, 200);
+    assert.equal((await pedir('GET', '/api/galaxia/momento/uno', { cookie: B.cookie })).estado, 404); paso('cada quien puede quitar su momento antes de tiempo');
+    await base.guardarMomento({ quien: 'dos', tipo: 'voz', datos: wav, mime: 'audio/wav', texto: null, horas: -1 });
+    assert.deepEqual(await base.momentos(), []); paso('pasadas las 24 horas, el momento se borra solo');
+
+    console.log('Congelamiento del día 🧊');
+    const congelar = (cookie, fecha) => pedir('POST', '/api/congelar', { cookie, cuerpo: { fecha } });
+    assert.equal((await congelar(A.cookie, F.sumarDias(hoy, 1))).estado, 400);
+    assert.equal((await congelar(A.cookie, F.sumarDias(hoy, -30))).estado, 400); paso('no se puede congelar un día del futuro ni uno de hace mucho');
+    const hoyA = (await pedir('GET', '/api/hoy', { cookie: A.cookie })).datos;
+    assert.deepEqual([hoyA.congelar.quedan, hoyA.congelar.porMes], [1, 1]);
+    if (hoyA.yoListo) {
+      assert.equal((await congelar(A.cookie, hoy)).estado, 409); paso('un día que ya dibujaste no se congela');
+    } else {
+      assert.equal((await congelar(A.cookie, hoy)).estado, 200);
+      assert.equal((await congelar(A.cookie, hoy)).estado, 409);
+      const otraVez = (await pedir('GET', '/api/hoy', { cookie: A.cookie })).datos.congelar;
+      assert.deepEqual([otraVez.quedan, otraVez.hoy.yo], [0, true]); paso('congelar hoy gasta el del mes');
+    }
+    const lejos = F.sumarDias(hoy, -50);
+    await base.insertarCrudo({ fecha: lejos, quien: 'dos', imagen: Buffer.from('x'), mini: Buffer.from('x') });
+    assert.ok(!(await base.resumenDeHoy(hoy)).fechasCompletas.includes(lejos));
+    await base.congelar({ fecha: lejos, quien: 'uno', mes: lejos.slice(0, 7) });
+    assert.ok((await base.resumenDeHoy(hoy)).fechasCompletas.includes(lejos)); paso('un día congelado cuenta para la racha como si se hubiera dibujado');
+    await base.borrarDibujo({ fecha: lejos, quien: 'dos' });
+
     console.log('Novedades');
     assert.equal((await pedir('GET', '/api/yo', { cookie: A.cookie })).datos.novedades, null);
-    assert.deepEqual((await pedir('GET', '/api/yo', { cookie: B.cookie })).datos.novedades, { id: config.novedades.id, de: 'uno' });
+    assert.deepEqual((await pedir('GET', '/api/yo', { cookie: B.cookie })).datos.novedades, { id: config.novedades.id, de: 'uno', galaxia: true }); paso('el regalo de novedades sabe si ya conoce la galaxia (para no arruinar el secreto)');
     await pedir('POST', '/api/novedades/visto', { cookie: B.cookie });
     assert.equal((await pedir('GET', '/api/yo', { cookie: B.cookie })).datos.novedades, null); paso(`la cartita de novedades le sale a ${eli} una sola vez (y a ${gabri} no)`);
     assert.ok(CASA.CATALOGO.some((m) => m.id === 'perrito_nube') && CASA.CATALOGO.some((m) => m.id === 'rollitos')); paso('en la tienda están el perrito nube y los rollitos de canela ☁️');

@@ -1,6 +1,7 @@
 // La puerta secreta a la galaxia. En la pantalla de Hoy, bajando hasta el final (más
 // abajo del dibujo del día), si sigues jalando hacia arriba la pantalla se estira (con
-// mucha resistencia) y se va agrietando desde abajo: grietas de luz azul de galaxia, con
+// mucha resistencia) y se va agrietando desde abajo: grietas de luz de caramelo (rosa,
+// lila, celeste y menta, como el resto de la app), con
 // estrellitas adentro, que van subiendo mientras jalas. Si sueltas, el vidrio se cura
 // solito. Si jalas hasta el máximo… las grietas suben de golpe hasta arriba y la pantalla
 // se desmorona desde abajo (con todo: la barra de abajo también). Detrás, la galaxia.
@@ -127,7 +128,7 @@ function crearRed(Delaunay, W, H, ox, oy) {
     celdas.push({
       puntos, area: Math.abs(area), cx, cy, camino,
       lejos: Math.max(...puntos.map(dist)) * azar(0.92, 1.1),
-      tinte: ['rgba(255,255,255,.10)', 'rgba(170,200,255,.13)', 'rgba(36,46,120,.09)', 'rgba(255,255,255,.05)', 'rgba(160,130,255,.09)'][Math.floor(Math.random() * 5)],
+      tinte: ['rgba(255,255,255,.16)', 'rgba(255,196,222,.16)', 'rgba(201,176,255,.14)', 'rgba(190,240,222,.13)', 'rgba(255,226,190,.14)'][Math.floor(Math.random() * 5)],
     });
   }
 
@@ -173,7 +174,7 @@ function crearRed(Delaunay, W, H, ox, oy) {
     brillos.push({
       x: a[0] + (b[0] - a[0]) * k, y: a[1] + (b[1] - a[1]) * k, d: g.d0 + (s / g.largo) * (g.d1 - g.d0),
       tam: azar(1.6, 4.2), fase: Math.random() * 6.3, vel: azar(2, 5),
-      color: ['#ffffff', '#d9e6ff', '#ffd6f5', '#cbbcff'][Math.floor(Math.random() * 4)],
+      color: ['#ffffff', '#ffe0f0', '#fff3c4', '#d8ccff', '#c9f5e6'][Math.floor(Math.random() * 5)],
     });
   }
   return { ox, oy, W, H, lejos, anillos, celdas, grietas, brillos };
@@ -204,11 +205,11 @@ function pintarGrietas(c, red, p, t, alfa = 1, R = radio(red, p)) {
   c.clearRect(0, 0, W, H);
   if (p <= 0 || alfa <= 0) return;
   c.globalAlpha = alfa;
-  // La noche que se asoma: la pantalla se oscurece de azul desde las orillas.
+  // El atardecer que se asoma: la pantalla se tiñe de lila desde las orillas.
   const sombra = c.createRadialGradient(ox, oy, 0, ox, oy, red.lejos);
-  sombra.addColorStop(0, 'rgba(14,18,52,0)');
-  sombra.addColorStop(0.5, `rgba(14,18,52,${0.16 * p})`);
-  sombra.addColorStop(1, `rgba(10,12,40,${0.5 * p})`);
+  sombra.addColorStop(0, 'rgba(255,150,200,0)');
+  sombra.addColorStop(0.5, `rgba(150,110,220,${0.14 * p})`);
+  sombra.addColorStop(1, `rgba(70,45,140,${0.42 * p})`);
   c.fillStyle = sombra;
   c.fillRect(0, 0, W, H);
   // Facetas: los pedazos que ya quedaron sueltos reflejan la luz distinto.
@@ -219,17 +220,17 @@ function pintarGrietas(c, red, p, t, alfa = 1, R = radio(red, p)) {
   const grupos = [new Path2D(), new Path2D(), new Path2D()];
   for (const g of red.grietas) trazar(grupos[g.rama ? 2 : g.d0 < 110 ? 0 : g.d0 < 290 ? 1 : 2], g, R);
   const galaxia = c.createRadialGradient(ox, oy, 0, ox, oy, red.lejos);
-  galaxia.addColorStop(0, '#b98cff');
-  galaxia.addColorStop(0.35, '#6c7dff');
-  galaxia.addColorStop(0.7, '#4f9bff');
-  galaxia.addColorStop(1, '#58d0ff');
+  galaxia.addColorStop(0, '#ff8fc0');
+  galaxia.addColorStop(0.35, '#c08bff');
+  galaxia.addColorStop(0.7, '#7fb6ff');
+  galaxia.addColorStop(1, '#6fe0c4');
   c.lineCap = 'round';
   c.lineJoin = 'round';
   const tension = Math.max(0, (p - 0.86) / 0.14);
   const anchos = [[11, 6, 3.2, 1.9], [8, 4.5, 2.4, 1.4], [6, 3.4, 1.8, 1]];
   grupos.forEach((path, i) => {
     const [a1, a2, a3, a4] = anchos[i].map((w) => w * (1 + tension * 0.35));
-    c.strokeStyle = 'rgba(40,60,190,.10)';
+    c.strokeStyle = 'rgba(200,90,170,.12)';
     c.lineWidth = a1;
     c.stroke(path);
     c.strokeStyle = galaxia;
@@ -240,7 +241,7 @@ function pintarGrietas(c, red, p, t, alfa = 1, R = radio(red, p)) {
     c.lineWidth = a3;
     c.stroke(path);
     c.globalAlpha = alfa;
-    c.strokeStyle = 'rgba(244,248,255,.96)';
+    c.strokeStyle = 'rgba(255,250,253,.97)';
     c.lineWidth = a4;
     c.stroke(path);
   });
@@ -264,8 +265,8 @@ function pintarGrietas(c, red, p, t, alfa = 1, R = radio(red, p)) {
   const rl = (10 + 34 * p + tension * 30) * latido;
   const luz = c.createRadialGradient(ox, oy, 0, ox, oy, rl);
   luz.addColorStop(0, 'rgba(255,255,255,.95)');
-  luz.addColorStop(0.3, 'rgba(190,210,255,.7)');
-  luz.addColorStop(1, 'rgba(110,130,255,0)');
+  luz.addColorStop(0.3, 'rgba(255,196,226,.75)');
+  luz.addColorStop(1, 'rgba(190,140,255,0)');
   c.globalAlpha = alfa * Math.min(1, p * 2);
   c.fillStyle = luz;
   c.beginPath();
@@ -283,8 +284,9 @@ function bordeSvg(puntos, bx, by, bw, bh) {
   const pts = puntos.map(([x, y]) => `${(x - bx).toFixed(1)},${(y - by).toFixed(1)}`).join(' ');
   const t = document.createElement('template');
   t.innerHTML = `<svg class="esquirla-borde" viewBox="0 0 ${bw} ${bh}" width="${bw}" height="${bh}" aria-hidden="true">`
-    + `<polygon points="${pts}" fill="none" stroke="rgba(108,125,255,.55)" stroke-width="8" stroke-linejoin="round"/>`
-    + `<polygon points="${pts}" fill="none" stroke="rgba(244,248,255,.95)" stroke-width="2.6" stroke-linejoin="round"/></svg>`;
+    + `<polygon points="${pts}" fill="none" stroke="rgba(255,150,205,.5)" stroke-width="9" stroke-linejoin="round"/>`
+    + `<polygon points="${pts}" fill="none" stroke="rgba(190,160,255,.6)" stroke-width="5" stroke-linejoin="round"/>`
+    + `<polygon points="${pts}" fill="none" stroke="rgba(255,252,254,.97)" stroke-width="2.6" stroke-linejoin="round"/></svg>`;
   return t.content.firstElementChild;
 }
 
@@ -299,10 +301,10 @@ function armarEsquirlas(red, raiz, p) {
   molde.removeAttribute('id');
   molde.querySelectorAll('[id]').forEach((el) => el.removeAttribute('id'));
   molde.classList.add('esquirla-app');
-  const sombra = `radial-gradient(circle at ${ox}px ${oy}px, rgba(14,18,52,0) 0, rgba(14,18,52,${0.16 * p}) ${red.lejos * 0.5}px, rgba(10,12,40,${0.5 * p}) ${red.lejos}px)`;
+  const sombra = `radial-gradient(circle at ${ox}px ${oy}px, rgba(255,150,200,0) 0, rgba(150,110,220,${0.14 * p}) ${red.lejos * 0.5}px, rgba(70,45,140,${0.42 * p}) ${red.lejos}px)`;
 
   // Las celdas más grandes llevan una copia de la pantalla; las chiquitas (cerca del
-  // golpe, pulverizadas) son solo vidrio. Máximo 34 copias, para que no pese.
+  // golpe, pulverizadas) son solo vidrio. Máximo 24 copias, para que no pese.
   const ordenadas = [...red.celdas].sort((a, b) => b.area - a.area);
   const esquirlas = [];
   let copias = 0;
@@ -315,7 +317,7 @@ function armarEsquirlas(red, raiz, p) {
     const bh = Math.ceil(Math.min(H, Math.max(...ys))) - by;
     if (bw < 2 || bh < 2) continue;
     const el = document.createElement('div');
-    const conCopia = celda.area > 1700 && copias < 34;
+    const conCopia = celda.area > 1700 && copias < 24;
     el.className = `esquirla ${conCopia ? '' : 'polvo'}`;
     Object.assign(el.style, {
       left: `${bx}px`, top: `${by}px`, width: `${bw}px`, height: `${bh}px`,
@@ -344,6 +346,100 @@ function armarEsquirlas(red, raiz, p) {
     esquirlas.push({ el, brillo, celda, dist: Math.hypot(celda.cx - ox, celda.cy - oy) });
   }
   return { capa, esquirlas };
+}
+
+// ------------------------------------------------------------------ el viaje espacial
+const dosCuadros = () => new Promise((ok) => { requestAnimationFrame(() => requestAnimationFrame(ok)); });
+
+// Espera a que la galaxia ya tenga su 3D armado y pintado (o se rinde en un ratito).
+function galaxiaLista(maximo = 1400) {
+  const t0 = performance.now();
+  return new Promise((ok) => {
+    let despues = -1;
+    const mirar = () => {
+      const lista = document.querySelector('.galaxia .gx-lienzo, .galaxia.sin-3d');
+      if (lista && despues < 0) despues = 3; // unos cuadros más: el primero compila el 3D
+      if (despues === 0 || performance.now() - t0 > maximo) { ok(); return; }
+      if (despues > 0) despues -= 1;
+      requestAnimationFrame(mirar);
+    };
+    requestAnimationFrame(mirar);
+  });
+}
+
+// Estrellas que pasan volando desde el golpe (como saltar al hiperespacio), una onda
+// expansiva de colores y un resplandor de nebulosa. En un <canvas> por debajo de los
+// pedazos y por encima de la galaxia.
+function hiperespacio({ W, H, ox, oy, dura = 2300 }) {
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const c = document.createElement('canvas');
+  c.className = 'grieta-viaje';
+  c.setAttribute('aria-hidden', 'true');
+  c.width = Math.round(W * dpr);
+  c.height = Math.round(H * dpr);
+  document.body.append(c);
+  const x = c.getContext('2d');
+  x.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const colores = ['#ffffff', '#ffc4de', '#d6c4ff', '#b9e4ff', '#c9f5e6', '#fff3c4'];
+  const lejos = Math.hypot(Math.max(ox, W - ox), Math.max(oy, H - oy));
+  const rayos = Array.from({ length: 220 }, () => ({
+    a: Math.random() * Math.PI * 2,
+    r: azar(4, 60),
+    v: azar(0.6, 1.6),
+    ancho: azar(0.6, 2.4),
+    color: colores[Math.floor(Math.random() * colores.length)],
+    demora: azar(0, 0.35),
+  }));
+  const t0 = performance.now();
+  const paso = (t) => {
+    const k = Math.min(1, (t - t0) / dura);
+    x.clearRect(0, 0, W, H);
+    x.globalCompositeOperation = 'lighter';
+    // el resplandor de nebulosa (crece y se va)
+    const neb = Math.sin(Math.min(1, k * 1.6) * Math.PI);
+    const g = x.createRadialGradient(ox, oy, 0, ox, oy, lejos * (0.4 + k * 0.8));
+    g.addColorStop(0, `rgba(255, 220, 236, ${0.55 * neb})`);
+    g.addColorStop(0.35, `rgba(200, 150, 255, ${0.34 * neb})`);
+    g.addColorStop(0.7, `rgba(140, 200, 255, ${0.18 * neb})`);
+    g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    x.fillStyle = g;
+    x.fillRect(0, 0, W, H);
+    // las ondas expansivas (dos, una detrás de otra)
+    for (const [desfase, color] of [[0, '255, 160, 210'], [0.12, '170, 210, 255'], [0.24, '190, 245, 220']]) {
+      const kk = Math.max(0, Math.min(1, (k - desfase) / 0.55));
+      if (kk <= 0 || kk >= 1) continue;
+      const e = 1 - (1 - kk) ** 3;
+      x.beginPath();
+      x.arc(ox, oy, e * lejos * 1.15, 0, Math.PI * 2);
+      x.lineWidth = 26 * (1 - kk) + 2;
+      x.strokeStyle = `rgba(${color}, ${0.55 * (1 - kk)})`;
+      x.stroke();
+    }
+    // las estrellas en hiperespacio: aceleran y se estiran
+    for (const s of rayos) {
+      const kk = Math.max(0, (k - s.demora) / (1 - s.demora));
+      if (kk <= 0) continue;
+      const avance = kk * kk * lejos * 1.3 * s.v;
+      const r1 = s.r + avance;
+      const r0 = Math.max(s.r, r1 - (20 + kk * 160) * s.v);
+      const alfa = Math.sin(Math.min(1, kk * 1.15) * Math.PI) * 0.95;
+      if (alfa <= 0.01) continue;
+      const cx = Math.cos(s.a);
+      const cy = Math.sin(s.a);
+      x.globalAlpha = alfa;
+      x.strokeStyle = s.color;
+      x.lineWidth = s.ancho * (0.6 + kk);
+      x.lineCap = 'round';
+      x.beginPath();
+      x.moveTo(ox + cx * r0, oy + cy * r0);
+      x.lineTo(ox + cx * r1, oy + cy * r1);
+      x.stroke();
+    }
+    x.globalAlpha = 1;
+    if (k < 1) requestAnimationFrame(paso);
+    else c.remove();
+  };
+  requestAnimationFrame(paso);
 }
 
 // ------------------------------------------------------------------ instalar
@@ -455,8 +551,8 @@ export function instalarGrieta({ pantalla, alRomper }) {
     if (p > 0.3 && !precargado) {
       precargado = true;
       precargar('ruptura');
-      // que la galaxia (sus estilos y el 3D) ya esté lista al romperse
-      import('./galaxia.js').then((m) => { m.cargarEstilos(); return import('./cielo.js'); }).catch(() => {});
+      // que la galaxia (sus estilos, sus datos y el 3D) ya esté lista al romperse
+      import('./galaxia.js').then((m) => { m.cargarEstilos(); m.precargarDatos(); return import('./cielo.js'); }).catch(() => {});
     }
     if (red) {
       const R = radio(red, p);
@@ -542,6 +638,14 @@ export function instalarGrieta({ pantalla, alRomper }) {
     }
 
     const { gsap, confeti } = pz;
+    // El impacto: un destello que cubre todo. Debajo pasa lo pesado (copiar la pantalla
+    // en pedazos y armar la galaxia en 3D), así los pedazos después caen sin trabarse.
+    const flash = document.createElement('div');
+    flash.className = 'grieta-flash';
+    flash.style.setProperty('--x', `${r.ox}px`);
+    flash.style.setProperty('--y', `${r.oy}px`);
+    document.body.append(flash);
+    await dosCuadros();
     const { capa, esquirlas } = armarEsquirlas(r, raiz, 1); // (antes de oscurecer el fondo: lo copia)
     document.body.classList.add('en-galaxia');
     const destello = document.createElement('div');
@@ -553,8 +657,14 @@ export function instalarGrieta({ pantalla, alRomper }) {
     quitarLienzo();
     const estirado = desplazamiento();
     pantalla.style.transform = '';
+    alRomper();
+    await galaxiaLista();
+    flash.classList.add('fuera');
+    setTimeout(() => flash.remove(), 600);
 
     const { W, H, ox, oy, lejos } = r;
+    // el viaje: estrellas en hiperespacio que salen del golpe, y una onda de colores
+    if (!quieto()) hiperespacio({ W, H, ox, oy });
     const tl = gsap.timeline({ onComplete: () => { capa.remove(); document.documentElement.classList.remove('grieta-activa'); } });
     tl.fromTo(destello, { scale: 0.2, opacity: 1 }, { scale: 10, opacity: 0, duration: 0.8, ease: 'power2.out', onComplete: () => destello.remove() }, 0);
     // Se desmorona desde abajo: primero se sueltan y caen los pedazos de abajo, y la
@@ -586,17 +696,16 @@ export function instalarGrieta({ pantalla, alRomper }) {
       const origen = { x: ox / W, y: oy / H };
       const vidrio = disparar({
         particleCount: 110, angle: 90, spread: 120, startVelocity: 34, gravity: 1.1, ticks: 240, origin: origen, scalar: 0.85,
-        colors: ['#ffffff', '#dfe9ff', '#9ec5ff', '#b9a6ff', '#7c9dff'], shapes: ['square', 'circle'],
+        colors: ['#ffffff', '#ffd1e3', '#d6c4ff', '#b9e4ff', '#c9f5e6', '#ffe6c7'], shapes: ['square', 'circle'],
       });
       setTimeout(() => {
         const estrellas = disparar({
           particleCount: 30, angle: 90, spread: 80, startVelocity: 30, gravity: 0.7, ticks: 280, origin: origen, scalar: 1.15,
-          colors: ['#ffe28a', '#fff3c4', '#ffd1f0'], shapes: ['star'],
+          colors: ['#ffe28a', '#fff3c4', '#ffb3d1', '#d6c4ff'], shapes: ['star'],
         });
         Promise.all([vidrio, estrellas]).then(quitar, quitar);
       }, 200);
     }
-    alRomper();
   }
 
   // Las grietas suben de golpe hasta arriba (un cuarto de segundo), crujiendo.

@@ -27,6 +27,7 @@ export function bienvenida({ yo, pareja, esSuya }) {
       'Aquí siempre es de noche, pero nunca está oscuro. 🌙',
       'Hay recuerdos guardados entre las estrellas, un frasco lleno de cosas lindas para ti, y juegos para cuando quieras descansar.',
       'Y cada día va a caer una estrella dorada. Si la atrapas, se vuelve un sticker para tu álbum. ⭐',
+      `Y hay una plantita que es tuya y de ${pareja.nombre}: riéguenla cada día y miren cómo crece. 🌱`,
       'Bienvenida a tu rincón de las estrellas. 💫',
     ];
   }
@@ -34,6 +35,7 @@ export function bienvenida({ yo, pareja, esSuya }) {
     `¡Hola, ${yo.nombre}! 🌌`,
     `Este es el rincón secreto de ${pareja.nombre}. Tú también puedes jugar y coleccionar tus stickers.`,
     `Y aquí puedes guardar recuerdos y meter frases bonitas en el frasco de ${pareja.nombre}. 💛`,
+    `Y la plantita es de los dos: riéguenla cada día, y si la riegan juntos le sale una flor. 🌸`,
   ];
 }
 
@@ -259,4 +261,90 @@ export const ALBUM = {
   titulo: ({ yo }) => `El álbum de estrellas de ${yo.nombre}`,
   vacio: 'Cada día cae una estrella dorada. Atrápala y aquí aparece su sticker ⭐',
   completo: '¡Completaste el álbum! Eres oficialmente coleccionista de estrellas 🌟',
+};
+
+// ------------------------------------------------------------------ la plantita (el jardín)
+// La plantita es de los dos: cada quien la riega una vez al día y le puede colgar una
+// hojita con un mensajito. Crece con los días que alguien la riega; cada día que la riegan
+// los dos, le sale una flor. Si nadie la riega en varios días se pone tristecita (nunca
+// se muere). `ETAPAS`: desde cuántos días regados llega a cada etapa.
+export const JARDIN = {
+  etapas: [
+    { desde: 0, nombre: 'Una semillita', dice: 'Shhh… aquí abajo hay algo esperando un poquito de agua.' },
+    { desde: 1, nombre: 'Un brotecito', dice: '¡Salió! Un brotecito chiquitito. 🌱' },
+    { desde: 3, nombre: 'Dos hojitas', dice: 'Ya tiene dos hojitas. Se estira para ver el cielo.' },
+    { desde: 6, nombre: 'Una plantita', dice: 'Ya es una plantita de verdad. Crece cuando la cuidan los dos.' },
+    { desde: 10, nombre: 'Con ramitas', dice: 'Le salieron ramitas nuevas. ¡Se ve feliz!' },
+    { desde: 15, nombre: 'Un arbustito', dice: 'Ya es un arbustito. Cada flor es un día que la regaron juntos.' },
+    { desde: 24, nombre: 'Un arbolito', dice: '¡Un arbolito! Quién diría que empezó como una semilla.' },
+    { desde: 40, nombre: 'Un árbol grande', dice: 'Un árbol grande y fuerte, como lo de ustedes. 💛' },
+    { desde: 60, nombre: 'El árbol de las estrellas', dice: 'Ya da frutitas de luz. Este árbol es puro cariño acumulado. ✨' },
+  ],
+  sed: [
+    null,
+    null,
+    'Tengo un poquito de sed… 💧',
+    'Tengo sedita… ¿me riegan? 🥺',
+    'Me estoy poniendo tristecita… pero aquí sigo esperándolos 🌧️',
+  ],
+  // Lo que la plantita les propone cada día (sale después de regarla). Uno distinto cada
+  // día, el mismo para los dos.
+  misiones: [
+    'Mándale a tu persona una foto del cielo de hoy ☁️',
+    'Dile algo que te gustó de su dibujo más reciente 🎨',
+    'Hoy cuéntense una cosa pequeñita que los hizo sonreír',
+    'Escríbele «te pienso» en un momento random del día 💭',
+    'Tómate un vaso de agua tú también 💧 (la plantita insiste)',
+    'Mándale una canción que te recuerde a los dos 🎶',
+    'Pregúntale cómo durmió, y escucha la respuesta completa',
+    'Dibuja un corazoncito escondido en tu dibujo de hoy 💗',
+    'Recuerden juntos la primera vez que hablaron',
+    'Hoy dile gracias por algo que normalmente no dices',
+    'Mándale un audio cortito, solo para que escuche tu voz',
+    'Elijan juntos el próximo lugar al que quieren ir',
+    'Busca una foto vieja de los dos y mándasela 📸',
+    'Hoy dile tres cosas que te encantan de su forma de ser',
+    'Hagan un dibujo con el mismo color favorito',
+    'Antes de dormir, cuéntale lo mejor de tu día 🌙',
+    'Pregúntale qué le gustaría aprender este año',
+    'Mándale un sticker que lo/la represente',
+    'Planeen una cita, aunque sea por videollamada 💻',
+    'Hoy respira hondo tres veces y piensa en algo bonito de los dos',
+    'Dile una cosa en la que te inspira',
+    'Compartan su comida favorita de la semana 🍰',
+    'Escríbele una frase para el frasco de estrellitas ✨',
+    'Hoy elogia algo que hizo, por chiquito que sea',
+    'Cuéntale un recuerdo de cuando eras chiquito/a',
+    'Pregúntale: «¿qué necesitas hoy?»',
+    'Mándale un dibujito hecho en 30 segundos ✏️',
+    'Hagan una lista de 3 cosas que quieren hacer juntos',
+    'Hoy guarda un recuerdo nuevo en Nuestra historia 📖',
+    'Dile «estoy orgulloso/a de ti» y explícale por qué',
+    'Miren la luna esta noche, cada quien desde donde esté 🌙',
+    'Mándale la palabra que mejor describe tu día',
+    'Pregúntale cuál es su recuerdo favorito contigo',
+    'Hoy háganse un cumplido sobre su arte',
+    'Escuchen la misma canción al mismo tiempo 🎧',
+    'Dile algo que aprendiste de él/ella',
+    'Cuéntale un sueño loco que hayas tenido',
+    'Hoy terminen el día con un «te quiero» sin apuro 💛',
+    'Mándale una foto de algo que te recordó a tu persona',
+    'Riega la plantita mañana también. Ella los extraña 🌿',
+  ],
+  nueva: [
+    '¡Psst! Hay un planeta nuevo en el cielo. 🌱',
+    'Es una plantita… y es de los dos.',
+    'Cada uno la puede regar una vez al día, y colgarle una hojita con un mensajito para el otro.',
+    'Si la riegan los dos el mismo día, le sale una flor. 🌸',
+    'Si la cuidan, un día va a ser un árbol enorme. ¿Me ayudan a verlo crecer?',
+    'Ah, y ese relojito chiquito es nuevo también: ahí pueden dejar una foto o una nota de voz que dura 24 horas. ⏳',
+  ],
+};
+
+// ------------------------------------------------------------------ notitas de las canciones
+// Cuando suena una de estas canciones (public/galaxia/…), sale una notita fugaz. Sale una
+// sola vez en cada teléfono o computadora (se recuerda ahí, no en el servidor): si se abre
+// en otro lado, vuelve a salir la primera vez.
+export const CANCIONES = {
+  'musica-1.mp3': 'La primera canción que me dedicaste',
 };

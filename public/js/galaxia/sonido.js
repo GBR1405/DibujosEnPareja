@@ -1,7 +1,8 @@
 // El sonido de la galaxia, con Web Audio:
 //
-//   - La música: public/galaxia/musica.mp3 (la pones tú). Suena en bucle, entra y sale
-//     suavecito. Se reproduce con un <audio> conectado a Web Audio, así el volumen se
+//   - La música: public/galaxia/musica.mp3, musica-1.mp3, musica-2.mp3… (las pones tú;
+//     hasta musica-30.mp3). Cada vez que se entra suena una al azar y, cuando termina,
+//     sigue otra (si hay una sola, se repite). Entra y sale suavecito. Se reproduce con un <audio> conectado a Web Audio, así el volumen se
 //     puede controlar también en iPhone (y no hay que cargar el archivo entero).
 //   - La ruptura: public/galaxia/ruptura.mp3 (también tuya). Si no está, se arma una con
 //     ruido y campanitas.
@@ -99,6 +100,7 @@ export const sonando = listo;
 
 // Despierta el audio con cada toque mientras dure la galaxia. Devuelve cómo quitarlo.
 export function instalarDesbloqueo() {
+  buscarCanciones();
   const eventos = ['pointerup', 'touchend', 'click', 'keydown'];
   for (const ev of eventos) window.addEventListener(ev, desbloquear, { capture: true, passive: true });
   return () => { for (const ev of eventos) window.removeEventListener(ev, desbloquear, { capture: true }); };
@@ -305,25 +307,68 @@ let ambienteActivo = false;
 let ambienteReloj = null;
 let volumenMusica = 0.55;
 
+// Qué canciones hay: musica.mp3 y musica-1.mp3 … musica-30.mp3 (se pregunta por todas a
+// la vez, sin bajarlas; las que no existen responden 404).
+const MAX_CANCIONES = 30;
+let canciones = null;
+let cancionesListas = null; // la lista, cuando ya se sabe (para arrancar dentro del toque, en iPhone)
+export function buscarCanciones() {
+  if (!canciones) {
+    const nombres = [ARCHIVOS.musica, ...Array.from({ length: MAX_CANCIONES }, (_, i) => `/galaxia/musica-${i + 1}.mp3`)];
+    canciones = Promise.all(nombres.map((n) => fetch(n, { method: 'HEAD', cache: 'no-store' }).then((r) => (r.ok ? n : null)).catch(() => null)))
+      .then((l) => { cancionesListas = l.filter(Boolean); return cancionesListas; });
+  }
+  return canciones;
+}
+let sonandoAhora = null;
+let porAvisar = false; // la canción nueva todavía no avisó que empezó a sonar
+const oyentes = new Set();
+// Avisa cuando empieza a sonar una canción (con el nombre del archivo: 'musica-1.mp3').
+export function alSonarCancion(f) { oyentes.add(f); return () => oyentes.delete(f); }
+function ponerCancion(n) {
+  sonandoAhora = n;
+  porAvisar = true;
+  audio.src = n;
+}
+const otraAlAzar = (lista) => {
+  const opciones = lista.length > 1 ? lista.filter((n) => n !== sonandoAhora) : lista;
+  return opciones[Math.floor(Math.random() * opciones.length)];
+};
+
 export function iniciarMusica({ volumen = 0.55, fundido = 2.5 } = {}) {
   const c = contexto();
   if (!c) return;
   volumenMusica = volumen;
-  cuandoSuene(() => {
-    if (sinArchivo) { ambiente(true); return; }
+  const lista = buscarCanciones();
+  const arrancar = (hay) => {
+    if (sinArchivo || !hay.length) { sinArchivo = true; ambiente(true); return; }
     if (!audio) {
-      audio = new Audio(ARCHIVOS.musica);
-      audio.loop = true;
+      audio = new Audio();
       audio.preload = 'auto';
-      audio.addEventListener('error', () => { sinArchivo = true; ambiente(true); }, { once: true });
+      audio.addEventListener('error', () => { if (!audio.currentTime) { sinArchivo = true; ambiente(true); } });
+      // al terminar una canción, sigue otra al azar (o la misma, si es la única)
+      audio.addEventListener('ended', () => {
+        ponerCancion(otraAlAzar(hay));
+        audio.play().catch(() => {});
+      });
+      audio.addEventListener('playing', () => {
+        if (!porAvisar) return;
+        porAvisar = false;
+        const nombre = (sonandoAhora || '').split('/').pop();
+        for (const f of oyentes) { try { f(nombre); } catch { /* nada */ } }
+      });
       try { c.createMediaElementSource(audio).connect(musicaGain); } catch { /* suena directo */ }
     }
+    // cada vez que se entra a la galaxia, una canción al azar
+    if (audio.paused || !sonandoAhora) ponerCancion(otraAlAzar(hay));
     sesionDeAudio('playback');
     musicaGain.gain.cancelScheduledValues(c.currentTime);
     musicaGain.gain.setValueAtTime(musicaGain.gain.value, c.currentTime);
     musicaGain.gain.linearRampToValueAtTime(volumen, c.currentTime + fundido);
     audio.play().catch(() => {});
-  });
+  };
+  // si ya se sabe qué canciones hay, arranca dentro del mismo toque; si no, al saberlo
+  cuandoSuene(() => { if (cancionesListas) arrancar(cancionesListas); else lista.then(arrancar); });
 }
 
 // Baja la música un ratito (para que se escuche algo encima) y la vuelve a subir.
