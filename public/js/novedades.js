@@ -20,7 +20,6 @@ function diapositivas({ autor, galaxia }) {
     { emoji: '🍬', titulo: 'La app se vistió de nuevo', texto: 'Le cambié toda la carita: ahora es como de algodón de azúcar, con un cielo de colores que se mueve despacito y botones que rebotan.', color: '#e6dcff', mini: ['🌈', '☁️', '💫'] },
     { emoji: '🧊', titulo: 'Congelamiento del día', texto: 'Aparte de los comodines, ahora tienes uno al mes que congela un día: cuenta para la racha sin tener que dibujar. Para los días pesaditos 💛', color: '#dcf2ff', mini: ['❄️', '🎟️', '🔥'] },
     galaxia && { emoji: '🌱', titulo: 'Una plantita entre las estrellas', texto: 'En tu rincón de las estrellas hay un planeta nuevo: una plantita de los dos. Riéguenla cada día, cuélguenle hojitas con mensajes… y si la riegan juntos, ¡le sale una flor! 🌸', color: '#d9f6e4', mini: ['💧', '🌸', '🌿'] },
-    galaxia && { emoji: '⏳', titulo: 'Momentos', texto: 'Y un relojito chiquito: ahí me puedes dejar una foto o una nota de voz que dura 24 horas. Tu momento de ahora ✨', color: '#ffe6d4', mini: ['📷', '🎙️', '🕰️'] },
     { emoji: '💝', final: true, titulo: 'Eso es todo (por ahora)', texto: `Lo hice todo pensando en ti. Con todo mi cariño, ${autor.nombre} 💛`, color: '#ffd9e6', mini: ['💖', '✨', '🥰'] },
   ].filter(Boolean);
 }

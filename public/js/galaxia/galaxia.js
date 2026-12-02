@@ -9,7 +9,10 @@
 //   🪐 Saltitos estelares    saltar de planeta en planeta (saltitos.js)
 //   ⭐ Álbum de stickers     cada día cae una estrella dorada: si la atrapas, sticker (album.js)
 //   🌱 Nuestra plantita      una planta de los dos: se riega cada día y crece (jardin.js)
-//   ⏳ Momentos              una foto o nota de voz que dura 24 horas (momento.js)
+//   ⏳ Momentos              una foto o nota de voz que dura 24 horas (momento.js).
+//                            DESACTIVADO por ahora (MOMENTOS_ACTIVO): el relojito sigue en
+//                            el cielo, pero dormido. La primera vez que se entra después,
+//                            una animación de cine muestra cómo "se detiene el tiempo".
 //
 // La primera vez, Estelita da la bienvenida. La música (public/galaxia/musica.mp3) suena
 // mientras estés aquí.
@@ -26,6 +29,8 @@ import { animacionDeInicio } from './inicio.js';
 import { ponerRaiz, dialogo, burbujaEn, chispitas, elegir, esperar, granoDePelicula, azar } from './marco.js';
 
 const PLANETAS = ['recuerdos', 'frasco', 'constelaciones', 'jardin', 'saltitos', 'album', 'momento'];
+// Momentos no se usa: se queda en el cielo, dormido (ponlo en true para volver a prenderlo).
+const MOMENTOS_ACTIVO = false;
 const NOMBRES = {
   recuerdos: ['📖', 'Nuestra historia'],
   frasco: ['🫙', 'Frasco de estrellitas'],
@@ -94,10 +99,12 @@ export async function pantallaGalaxia(cont, vigente) {
   const etiquetas = {};
   const cuentaAlbum = h('span', { class: 'gx-etiqueta-cuenta' });
   const gotaJardin = h('span', { class: 'gx-etiqueta-cuenta gx-etiqueta-gota', 'aria-label': 'Todavía no la riegas hoy' }, '💧');
-  const nuevoMomento = h('span', { class: 'gx-etiqueta-cuenta gx-etiqueta-nuevo' }, 'nuevo');
+  const nuevoMomento = MOMENTOS_ACTIVO
+    ? h('span', { class: 'gx-etiqueta-cuenta gx-etiqueta-nuevo' }, 'nuevo')
+    : h('span', { class: 'gx-etiqueta-cuenta gx-etiqueta-dormido', 'aria-label': 'dormido' }, '💤');
   const capaEtiquetas = h('div', { class: 'gx-etiquetas' }, PLANETAS.map((id) => {
     const [emoji, nombre] = NOMBRES[id];
-    const b = h('button', { type: 'button', class: `gx-etiqueta gx-etiqueta-${id}`, onclick: () => abrir(id) },
+    const b = h('button', { type: 'button', class: `gx-etiqueta gx-etiqueta-${id}${id === 'momento' && !MOMENTOS_ACTIVO ? ' dormida' : ''}`, onclick: () => abrir(id) },
       h('span', { class: 'gx-etiqueta-emoji', 'aria-hidden': 'true' }, emoji), h('span', { class: 'gx-etiqueta-nombre' }, nombre),
       id === 'album' && cuentaAlbum, id === 'jardin' && gotaJardin, id === 'momento' && nuevoMomento);
     etiquetas[id] = b;
@@ -205,7 +212,7 @@ export async function pantallaGalaxia(cont, vigente) {
     cuentaAlbum.textContent = `${datos.stickers.length}/${datos.totalStickers}`;
     // la gotita: todavía no la riegas hoy
     gotaJardin.hidden = datos.jardin.riegos.some((r) => r.fecha === datos.hoy && r.quien === yo.id);
-    nuevoMomento.hidden = !hayNuevo(datos.momentos, yo.id);
+    if (MOMENTOS_ACTIVO) nuevoMomento.hidden = !hayNuevo(datos.momentos, yo.id);
   }
   pintarCuenta();
 
@@ -228,7 +235,7 @@ export async function pantallaGalaxia(cont, vigente) {
     pintarCuenta();
     if (cielo) cielo.ponerConstelaciones(datos.datos.constelaciones || [], { nueva: constelacion });
     if (cielo) cielo.ponerJardin(resumenJardin(datos.jardin.riegos, datos.hoy));
-    if (cielo) cielo.ponerMomento({ nuevo: hayNuevo(datos.momentos, yo.id) });
+    if (cielo && MOMENTOS_ACTIVO) cielo.ponerMomento({ nuevo: hayNuevo(datos.momentos, yo.id) });
     ponerBurbujas();
   }
 
@@ -236,7 +243,15 @@ export async function pantallaGalaxia(cont, vigente) {
   let abierto = null;
   async function abrir(id, extra = {}) {
     // (no mientras pasa el mensaje de inicio o Estelita está hablando)
-    if (abierto || !vigente() || raizEl.querySelector('.gx-inicio, .gx-dialogo')) return;
+    if (abierto || !vigente() || raizEl.querySelector('.gx-inicio, .gx-dialogo, .gx-cine')) return;
+    if (id === 'momento' && !MOMENTOS_ACTIVO) {
+      // dormido: solo se mueve un poquito y lo dice
+      if (cielo) cielo.saltar('momento');
+      const { x, y } = cielo ? cielo.pantallaDe('momento') : { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+      burbujaEn(x, y - 30, 'Shhh… Momentos está dormido 💤', { ms: 2400 });
+      sonido.campanita(1, { volumen: 0.1, duracion: 2.6 });
+      return;
+    }
     abierto = id;
     sonido.pop({ alto: 1.2 });
     esconderPie();
@@ -282,6 +297,81 @@ export async function pantallaGalaxia(cont, vigente) {
     await esperar(1350);
     if (!vigente()) return;
     abrir('album', { nuevo: r.sticker, completo: r.completo });
+  }
+
+  // ---------------------------------------------------------------- ¡el tiempo se detiene!
+  // La animación de cine de Momentos: franjas negras, la cámara se lanza hacia el
+  // relojito, suena desesperado, se para de golpe, se vuelve de piedra y se duerme.
+  async function dramaMomento() {
+    if (!cielo) return;
+    esconderPie();
+    if (cielo.quitarDorada) cielo.quitarDorada();
+    const titulo = h('div', { class: 'gx-cine-titulo' });
+    const cine = h('div', { class: 'gx-cine', 'aria-live': 'polite' },
+      h('div', { class: 'gx-cine-vineta' }),
+      h('div', { class: 'gx-cine-barra arriba' }),
+      h('div', { class: 'gx-cine-barra abajo' }),
+      h('div', { class: 'gx-cine-destello' }),
+      titulo);
+    raizEl.append(cine);
+    raizEl.classList.add('en-drama');
+    requestAnimationFrame(() => cine.classList.add('dentro'));
+    sonido.bajarMusica(true, { fundido: 1.4 });
+    let tictac = null;
+    const letras = (texto, clase) => h('p', { class: clase }, Array.from(texto).map((l, i) => h('span', { style: { '--i': i } }, l === ' ' ? '\u00a0' : l)));
+    const zzz = () => {
+      const { x, y } = cielo.pantallaDe('momento');
+      const caja = h('div', { class: 'gx-zzz', style: { left: `${Math.min(window.innerWidth - 70, x + 70)}px`, top: `${Math.max(90, y - 150)}px` }, 'aria-hidden': 'true' },
+        ['z', 'z', 'Z'].map((z, i) => h('span', { style: { '--i': i } }, z)));
+      raizEl.append(caja);
+      setTimeout(() => caja.remove(), 6000);
+    };
+    await cielo.dramaReloj({
+      alFase: (fase) => {
+        if (!vigente()) return;
+        if (fase === 'zoom') sonido.fiu({ desde: 220, hasta: 1500, duracion: 2.2, volumen: 0.1 });
+        if (fase === 'loco') {
+          // tic-tac cada vez más rápido (y el teléfono vibra)
+          let espera = 300;
+          let nota = 0;
+          const tic = () => {
+            sonido.campanita(nota % 2 ? 9 : 7, { volumen: 0.12, duracion: 0.4, conEco: false });
+            nota += 1;
+            espera = Math.max(38, espera * 0.86);
+            tictac = setTimeout(tic, espera);
+          };
+          tic();
+          if (navigator.vibrate) navigator.vibrate([30, 60, 30, 50, 30, 40, 30, 30, 30, 20, 30]);
+        }
+        if (fase === 'crac') {
+          clearTimeout(tictac);
+          cine.classList.add('crac');
+          sonido.crujido(1);
+          sonido.tin(1);
+          // un "gong" grave (en Hz): el tiempo se paró
+          sonido.campanita(196, { volumen: 0.32, duracion: 4.5 });
+          sonido.campanita(130.8, { volumen: 0.26, duracion: 5, cuando: 0.04 });
+          if (navigator.vibrate) navigator.vibrate(160);
+        }
+        if (fase === 'dormido') {
+          zzz();
+          titulo.replaceChildren(
+            letras('Momentos', 'gx-cine-grande'),
+            letras('…se quedó dormido.', 'gx-cine-sub'),
+            h('p', { class: 'gx-cine-nota' }, 'El tiempo aquí descansa un ratito 💤'));
+          titulo.classList.add('visible');
+          sonido.arpegio([4, 2, 0], { separacion: 0.35, volumen: 0.12, duracion: 3 });
+        }
+        if (fase === 'vuelta') titulo.classList.replace('visible', 'fuera');
+      },
+    });
+    clearTimeout(tictac);
+    if (!vigente()) return;
+    sonido.bajarMusica(false, { fundido: 2 });
+    cine.classList.remove('dentro');
+    cine.classList.add('saliendo');
+    raizEl.classList.remove('en-drama');
+    setTimeout(() => cine.remove(), 1200);
   }
 
   // ---------------------------------------------------------------- el pie
@@ -345,6 +435,22 @@ export async function pantallaGalaxia(cont, vigente) {
       datos.datos.jardin = true;
       api.datoGalaxia('jardin', true).catch(() => {});
     }
+    // Momentos se durmió: la primera vez, 2 segundos después de que todo cargó, la
+    // animación de cine (con ?drama en la dirección se puede volver a ver).
+    if (cielo && !MOMENTOS_ACTIVO) {
+      const otraVez = new URLSearchParams(location.search).has('drama');
+      if (!datos.datos.momentoDormido || otraVez) {
+        await esperar(2000);
+        if (!vigente()) return;
+        await dramaMomento();
+        if (!vigente()) return;
+        datos.datos.momentoDormido = true;
+        api.datoGalaxia('momentoDormido', true).catch(() => {});
+        await esperar(600);
+      } else {
+        cielo.dormirReloj();
+      }
+    }
     if (!datos.estrella.atrapada) {
       mostrarPie('🌠 Hoy va a caer una estrella dorada… ¡atrápala!', 9000);
       if (cielo) cielo.lanzarDorada(yaVino ? 2.5 : 1.5);
@@ -355,6 +461,7 @@ export async function pantallaGalaxia(cont, vigente) {
 
   return () => {
     clearTimeout(relojPie);
+    raizEl.classList.remove('en-drama');
     if (cielo) cielo.destruir();
     cielo = null;
     sonido.dormir({ fundido: 0.6 });

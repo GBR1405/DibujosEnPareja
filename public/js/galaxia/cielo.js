@@ -565,7 +565,11 @@ export function crearCielo(contenedor, opciones = {}) {
   });
   // Momentos: un relojito despertador (chiquito) con sus campanitas. Las manecillas
   // marcan la hora de Costa Rica; si la pareja compartió algo nuevo, suena (se sacude).
+  // `reloj.modo`: 'normal' · 'loco' (el drama) · 'parado' · 'dormido' (desactivado).
   let relojSuena = false;
+  const reloj = { modo: 'normal', giro: 0, vel: 0, materiales: [], luz: null };
+  // la cámara de cine: un poquito de giro (rollo) y temblor
+  const cine = { rollo: 0, temblor: 0 };
   const horaCR = () => {
     const [hh, mm, ss] = new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Costa_Rica', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).format(new Date()).split(':').map(Number);
     return { hh, mm, ss };
@@ -614,9 +618,43 @@ export function crearCielo(contenedor, opciones = {}) {
     }
     const martillo = new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 8), toon('#ff6f91'));
     martillo.position.set(0, 0.33, 0);
-    cuerpo.add(martillo, halo('#ffcf6b', 1.3, 0.2));
+    const luzReloj = halo('#ffcf6b', 1.3, 0.2);
+    cuerpo.add(martillo, luzReloj);
     c.add(cuerpo);
+    // los colores de cada pieza (para volverlo de piedra cuando se duerme)
+    const materiales = new Set();
+    cuerpo.traverse((o) => { if (o.material && o.material.color) materiales.add(o.material); });
+    for (const m of materiales) m.userData.original = m.color.clone();
+    reloj.materiales = [...materiales];
+    reloj.luz = luzReloj;
+    let antes = 0;
     c.userData.animar = (t) => {
+      const dt = Math.min(0.05, Math.max(0, t - antes));
+      antes = t;
+      if (reloj.modo === 'loco') {
+        // las manecillas giran cada vez más rápido y el reloj suena desesperado
+        reloj.vel = Math.min(46, reloj.vel + dt * 20);
+        reloj.giro += reloj.vel * dt;
+        segundos.rotation.z = -reloj.giro * 12;
+        minutos.rotation.z = -reloj.giro;
+        horas.rotation.z = -reloj.giro / 12;
+        const fuerza = 0.08 + Math.min(1, reloj.vel / 46) * 0.16;
+        cuerpo.rotation.z = Math.sin(t * 58) * fuerza;
+        cuerpo.position.set(Math.sin(t * 71) * fuerza * 0.12, Math.cos(t * 63) * fuerza * 0.1, 0);
+        martillo.position.x = Math.sin(t * 58) * 0.12;
+        return;
+      }
+      if (reloj.modo === 'parado' || reloj.modo === 'dormido') {
+        // detenido en las 12, respirando despacito (dormido)
+        segundos.rotation.z = 0;
+        minutos.rotation.z = 0;
+        horas.rotation.z = 0;
+        martillo.position.x = 0;
+        cuerpo.position.set(0, reloj.modo === 'dormido' ? Math.sin(t * 0.9) * 0.012 : 0, 0);
+        cuerpo.rotation.z = reloj.modo === 'dormido' ? Math.sin(t * 0.45) * 0.06 : 0;
+        cuerpo.rotation.y = suave(cuerpo.rotation.y, 0, 2, dt || 0.016);
+        return;
+      }
       const { hh, mm, ss } = horaCR();
       horas.rotation.z = -((hh % 12) + mm / 60) / 12 * Math.PI * 2;
       minutos.rotation.z = -(mm + ss / 60) / 60 * Math.PI * 2;
@@ -630,6 +668,72 @@ export function crearCielo(contenedor, opciones = {}) {
     };
   });
   function ponerMomento({ nuevo = false } = {}) { relojSuena = nuevo; }
+
+  // Volverlo de piedra (gris lila), de a poquito (`k` de 0 a 1).
+  const PIEDRA = new THREE.Color('#9d97ad');
+  function piedra(k) {
+    for (const m of reloj.materiales) m.color.copy(m.userData.original).lerp(PIEDRA, k * 0.78);
+    reloj.luz.material.opacity = 0.2 * (1 - k) + 0.04 * k;
+  }
+  // Momentos, ya dormido (sin animación): detenido en las 12 y de piedra.
+  function dormirReloj() {
+    reloj.modo = 'dormido';
+    relojSuena = false;
+    piedra(1);
+  }
+
+  // ¡El tiempo se detiene! La cámara se lanza hacia el relojito, que suena desesperado
+  // con las manecillas girando cada vez más rápido… hasta que se para de golpe en las 12,
+  // se vuelve de piedra y se queda dormido. `alFase(nombre)` avisa cada momento (para
+  // los sonidos y lo de HTML): 'zoom', 'loco', 'crac', 'dormido', 'vuelta'.
+  function dramaReloj({ alFase = () => {} } = {}) {
+    const p = porId.get('momento');
+    if (!p) return Promise.resolve();
+    enfocado = 'momento';
+    const pos = p.g.position.clone();
+    const esperarS = (s) => new Promise((ok) => { setTimeout(ok, s * 1000); });
+    const tween = (obj, vars) => new Promise((ok) => { gsap.to(obj, { ...vars, onComplete: ok }); });
+    return (async () => {
+      // 1. se aleja un poquito (tomando impulso)…
+      alFase('zoom');
+      await new Promise((ok) => {
+        viajar({ x: camara.position.x * 0.6, y: camara.position.y * 0.6, z: camaraBase.z + 1.8 }, { x: pos.x * 0.3, y: pos.y * 0.3, z: 0 }, 0.8, ok);
+        gsap.to(cine, { rollo: -0.06, duration: 0.8, ease: 'power2.out' });
+      });
+      // 2. …y se lanza hacia el reloj, girando un poquito
+      await new Promise((ok) => {
+        viajar({ x: pos.x * 0.92, y: pos.y * 0.92 + 0.04, z: 2.25 }, { x: pos.x, y: pos.y + 0.04, z: 0 }, 1.5, ok);
+        gsap.to(cine, { rollo: 0.12, duration: 1.5, ease: 'power3.inOut' });
+        // de cerca, la carita blanca del reloj encandilaría: el brillo baja
+        gsap.to(bloom, { strength: 0.18, duration: 1.5 });
+      });
+      // 3. ¡suena desesperado!
+      alFase('loco');
+      reloj.modo = 'loco';
+      reloj.vel = 2;
+      gsap.to(cine, { temblor: 0.012, duration: 2.4, ease: 'power2.in' });
+      gsap.to(bloom, { strength: 0.42, duration: 2.4, ease: 'power2.in' });
+      await esperarS(2.6);
+      // 4. ¡crac! se para de golpe
+      reloj.modo = 'parado';
+      alFase('crac');
+      cine.temblor = 0.05;
+      bloom.strength = 0.9;
+      gsap.to(cine, { temblor: 0, duration: 0.7, ease: 'power3.out' });
+      gsap.to(bloom, { strength: 0.2, duration: 1.2, ease: 'power2.out' });
+      gsap.to(cine, { rollo: 0, duration: 1.2, ease: 'elastic.out(1, .4)' });
+      const k = { v: 0 };
+      await tween(k, { v: 1, duration: 1.8, ease: 'power2.inOut', onUpdate: () => piedra(k.v) });
+      // 5. se queda dormido
+      reloj.modo = 'dormido';
+      alFase('dormido');
+      await esperarS(3.4);
+      // 6. la cámara vuelve (y el brillo de siempre)
+      alFase('vuelta');
+      gsap.to(bloom, { strength: 0.48, duration: 1.2 });
+      await volver();
+    })();
+  }
 
   function ponerJardin({ n = 0, juntos = 0, sed = 0 } = {}) {
     const planta = porId.get('jardin').cuerpo.userData.planta;
@@ -1044,7 +1148,12 @@ export function crearCielo(contenedor, opciones = {}) {
       camara.position.x = suave(camara.position.x, camaraBase.x + Math.sin(t * 0.13) * 0.18 - giro.x * 0.6, 2, dt);
       camara.position.y = suave(camara.position.y, camaraBase.y + Math.cos(t * 0.11) * 0.12 + giro.y * 0.5, 2, dt);
     }
+    camara.up.set(Math.sin(cine.rollo), Math.cos(cine.rollo), 0);
     camara.lookAt(mira);
+    if (cine.temblor > 0) {
+      camara.rotateX((Math.random() - 0.5) * cine.temblor);
+      camara.rotateY((Math.random() - 0.5) * cine.temblor);
+    }
 
     // estrellas fugaces de adorno
     proximaFugaz -= dt;
@@ -1176,6 +1285,8 @@ export function crearCielo(contenedor, opciones = {}) {
     ponerRecuerdos,
     ponerJardin,
     ponerMomento,
+    dormirReloj,
+    dramaReloj,
     pausar(si) { pausado = si; arrancar(); },
     pantallaDe(id) {
       const p = porId.get(id);
@@ -1188,7 +1299,7 @@ export function crearCielo(contenedor, opciones = {}) {
       renderer.setAnimationLoop(null);
       document.removeEventListener('visibilitychange', alOcultar);
       observador.disconnect();
-      gsap.killTweensOf([camara.position, mira, universo.rotation]);
+      gsap.killTweensOf([camara.position, mira, universo.rotation, cine, bloom]);
       escena.traverse((o) => {
         if (o.geometry) o.geometry.dispose();
         const mats = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];

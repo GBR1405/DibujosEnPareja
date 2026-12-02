@@ -337,7 +337,6 @@ export const JARDIN = {
     'Cada uno la puede regar una vez al día, y colgarle una hojita con un mensajito para el otro.',
     'Si la riegan los dos el mismo día, le sale una flor. 🌸',
     'Si la cuidan, un día va a ser un árbol enorme. ¿Me ayudan a verlo crecer?',
-    'Ah, y ese relojito chiquito es nuevo también: ahí pueden dejar una foto o una nota de voz que dura 24 horas. ⏳',
   ],
 };
 
