@@ -1,15 +1,22 @@
-// La casa (#/casa): su casita en 2.5D, la alcancía 🪙, decorar (como en los Sims) y el
-// editor del personaje (#/casa/personaje). La escena 3D está en escena.js.
+// La casa (#/casa): su casita en 2.5D, la alcancía 🪙, el modo edición (como en los Sims),
+// la tienda, el patio, las mascotas 🐾 y el editor del personaje (#/casa/personaje). La
+// escena 3D está en escena.js.
 //
-// Decorar: abajo aparece el catálogo (Comprar · Mis cosas · Cuarto). Tocas un mueble y
-// aparece en la casa: lo arrastras con el dedo (verde = cabe, rojo = no) y con los
-// botoncitos de encima lo giras y lo compras (o lo pones, si ya era suyo). Lo que ya está
-// puesto se arrastra directo y se guarda solo al soltarlo; si lo tocas, salen sus botones
-// (girar, guardar, vender, cambiar el dibujo del cuadro).
+// Todo cabe en la pantalla, sin scroll: arriba el título, el cariño, las monedas y el
+// interruptor del modo edición; en medio la casa (con el selector de áreas —2º piso, 1er
+// piso, patio—, el botón de los deseos del día, los avisos y la narración encima); abajo
+// una barrita de acciones.
+//
+// Modo edición: se ve la cuadrícula y lo que está puesto se arrastra con el dedo (se
+// guarda solito al soltarlo); si lo tocas, salen sus botoncitos (girar, guardar, vender,
+// cambiar el dibujo del cuadro). Lo nuevo sale de la tienda, un modal con cuatro pestañas
+// (Comprar · Mis cosas · Cuarto · Mascotas): lo eliges, aparece en la casa, lo arrastras
+// (verde = cabe, rojo = no) y lo compras.
 //
 // La vida en la casa 💞 (lib/vida.js): el cariño (con niveles), el deseo del día de cada
-// quien, las salidas (patio, cine, café, estrellas: escena.js + lugares.js), las acciones
-// que se le mandan a tu personaje (tocándolo) y los eventos que pasan solos.
+// quien, las salidas (parque, cine, café, estrellas: escena.js + lugares.js), las acciones
+// que se le mandan a tu personaje (tocándolo), las mascotas (tocándolas: acariciar, un
+// premio, jugar) y los eventos que pasan solos.
 
 import { api, urlAvatar, urlDibujo } from '../api.js';
 import { h, aviso, hoja, confirmar, chispas, lluviaDeCorazones } from '../ui.js';
@@ -19,8 +26,9 @@ import { ponerRacha } from '../racha.js';
 import { crearEscena } from './escena.js';
 import { dibujarGuia, dibujarCuerpoBase, ANCHO as ANCHO_P, ALTO as ALTO_P } from './plantilla.js';
 
-const CATEGORIAS = [['muebles', 'Muebles', '🛋️'], ['deco', 'Decoración', '🪴'], ['pared', 'Paredes', '🖼️']];
-const MOTIVOS = { dibujo: '✏️ Dibujo', pareja: '💛 Dibujaron los dos', reto: '🏆 Reto de la semana', pregunta: '💭 Pregunta del día', carta: '💌 Cartita', racha: '🔥 Racha', venta: '🪙 Venta', deseo: '💭 Deseo cumplido', salida: '🚪 Salida', prueba: '🧪' };
+const PATIO = 2; // el "piso" del patio
+const CATEGORIAS = [['muebles', 'Muebles', '🛋️'], ['deco', 'Decoración', '🪴'], ['jardin', 'Jardín', '🌳'], ['pared', 'Paredes', '🖼️']];
+const MOTIVOS = { dibujo: '✏️ Dibujo', pareja: '💛 Dibujaron los dos', reto: '🏆 Reto de la semana', pregunta: '💭 Pregunta del día', carta: '💌 Cartita', racha: '🔥 Racha', venta: '🪙 Venta', deseo: '💭 Deseo cumplido', salida: '🚪 Salida', adopcion: '🐾 Adopción', mascota: '🐾 Cuidar a la mascota', prueba: '🧪' };
 // Las acciones del menú de tu personaje.
 const ACCIONES = [['bailar', '💃', 'Bailar juntos'], ['besito', '😘', 'Un besito'], ['regalo', '🎁', 'Una sorpresita'], ['abrazo', '🤗', 'Un abrazo'], ['saludar', '👋', 'Saludar']];
 const DEL_CUARTO = new Set(['pintura', 'piso', 'casa']);
@@ -38,28 +46,43 @@ export async function pantallaCasa(cont, vigente) {
   if (!vigente()) return undefined;
   const { yo, pareja } = app.sesion;
   const tipos = new Map(datos.catalogo.map((m) => [m.id, m]));
+  const tiposMascota = new Map((datos.tiposMascota || []).map((t) => [t.id, t]));
+  datos.mascotas = datos.mascotas || [];
   const LADO = datos.lado;
   const esc = datos.escalera;
 
+  // ---- lo que va cambiando
+  let modo = 'ver'; // 'ver' | 'decorar'
+  let enSalida = false;
+  let pestana = 'comprar';
+  let categoria = 'muebles';
+  let sel = null; // { id, tipo, nuevo, guardado, original, guardando, cabe }
+  let vida = datos.vida;
+
+  // ================================================================ la pantalla
   const monedas = h('button', { type: 'button', class: 'monedas-chip grande', onclick: () => verAlcancia() });
   const chipCarino = h('button', { type: 'button', class: 'carino-chip', onclick: () => verCarino() });
-  const deseos = h('section', { class: 'vida-deseos', 'aria-label': 'Los deseos de hoy' });
+  const interruptor = h('button', {
+    type: 'button', class: 'modo-edicion', role: 'switch', 'aria-checked': 'false',
+    onclick: () => (modo === 'decorar' ? salirDecorar() : entrarDecorar()),
+  }, icono('mover'), h('span', { class: 'modo-edicion-texto' }, 'Modo edición'), h('span', { class: 'modo-edicion-perilla', 'aria-hidden': 'true' }));
+  const botonDeseos = h('button', { type: 'button', class: 'casa-deseos', onclick: () => verDeseos() });
   const evento = h('p', { class: 'vida-evento', 'aria-live': 'polite' });
-  const menuPersonaje = h('div', { class: 'vida-menu', hidden: true, role: 'menu' });
-  const selectorPiso = h('div', { class: 'casa-pisos', role: 'group', 'aria-label': 'Qué piso ver' });
+  const menu = h('div', { class: 'vida-menu', hidden: true, role: 'menu' });
+  const selectorPiso = h('div', { class: 'casa-pisos', role: 'group', 'aria-label': 'Qué parte de la casa ver' });
   const flotante = h('div', { class: 'casa-flotante', hidden: true });
-  const lugarEscena = h('div', { class: 'casa-escena', 'aria-label': 'La casa. Toca el piso para que tu personaje camine hasta allá.' }, selectorPiso, flotante, evento, menuPersonaje);
   const ayuda = h('p', { class: 'casa-ayuda', 'aria-live': 'polite' });
+  const lugarEscena = h('div', { class: 'casa-escena', 'aria-label': 'La casa. Toca el piso para que tu personaje camine hasta allá.' }, selectorPiso, botonDeseos, flotante, evento, menu, ayuda);
   const barra = h('div', { class: 'casa-barra' });
-  const decorar = h('section', { class: 'decorar', hidden: true, 'aria-label': 'Decorar' });
   const pantalla = h('main', { class: 'pantalla casa' },
-    h('header', { class: 'casa-cabecera' }, h('h1', { class: 'cabecera-grande' }, 'Nuestra casa'), h('div', { class: 'casa-chips' }, chipCarino, monedas)),
-    lugarEscena, ayuda, barra, deseos, decorar,
-    h('p', { class: 'casa-afinando' }, 'Estoy afinando algunas cosas :p'));
+    h('header', { class: 'casa-cabecera' },
+      h('div', { class: 'casa-titulo' }, h('h1', { class: 'cabecera-grande' }, 'Nuestra casa'), h('p', { class: 'casa-afinando' }, 'Estoy afinando algunas cosas :p')),
+      monedas, chipCarino, interruptor),
+    lugarEscena, barra);
   cont.append(pantalla, barraNav('casa'));
 
-  const escena = crearEscena(lugarEscena, { lado: LADO, catalogo: datos.catalogo, pisos: datos.pisos, escalera: esc });
-  escena.ponerCuarto(datos.ajustes, datos.pisos);
+  const escena = crearEscena(lugarEscena, { lado: LADO, catalogo: datos.catalogo, pisos: datos.pisos, escalera: esc, patio: datos.patio, puerta: datos.puerta });
+  escena.ponerCuarto(datos.ajustes, datos.pisos, datos.patio);
 
   // ---- los muebles (los cuadros con su dibujo)
   async function fotoDeCuadro(m) {
@@ -72,6 +95,7 @@ export async function pantallaCasa(cont, vigente) {
     if (m.tipo === 'cuadro' && m.dibujo) fotoDeCuadro(m).then((img) => { if (img) escena.ponerFotoEn(m.id, img); });
   }
   for (const m of datos.muebles) ponerUno(m);
+  for (const m of datos.mascotas) escena.ponerMascota(m);
 
   // ---- los personajes
   Promise.all([yo, pareja].map(async (c) => ({ c, img: await imagenDePersonaje(c, datos.avatares[c.id]) }))).then((lista) => {
@@ -87,114 +111,189 @@ export async function pantallaCasa(cont, vigente) {
   const pintarMonedas = () => { monedas.replaceChildren('🪙 ', String(datos.monedas)); };
   pintarMonedas();
 
-  // ---- los pisos
+  // ---- el letrerito de abajo de la escena (consejos, lo que hay que hacer, la narración)
+  let relojAyuda = null;
+  function decir(texto, { fija = false, narra = false } = {}) {
+    clearTimeout(relojAyuda);
+    if (!texto) { ayuda.classList.remove('visible', 'narra'); return; }
+    const igual = ayuda.textContent === texto && ayuda.classList.contains('visible');
+    ayuda.textContent = texto;
+    ayuda.classList.toggle('narra', narra);
+    if (!igual) { ayuda.classList.remove('visible'); void ayuda.offsetWidth; ayuda.classList.add('visible'); }
+    if (!fija) relojAyuda = setTimeout(() => ayuda.classList.remove('visible'), 5200);
+  }
+
+  // ---- las áreas: 2º piso, 1er piso y patio
   function pintarPisos() {
-    selectorPiso.hidden = datos.pisos < 2;
-    selectorPiso.replaceChildren(...[1, 0].map((p) => h('button', {
-      type: 'button', class: `casa-piso ${escena.piso === p ? 'activo' : ''}`, 'aria-pressed': escena.piso === p,
-      onclick: () => { if (sel) cancelar(); escena.verPiso(p); pintarPisos(); escena.limpiarMarcas(); },
-    }, p === 1 ? '2º piso' : '1er piso')));
+    const areas = [datos.pisos >= 2 && [1, '2º piso'], [0, datos.pisos >= 2 ? '1er piso' : 'Adentro'], datos.patio && [PATIO, 'Patio']].filter(Boolean);
+    selectorPiso.hidden = areas.length < 2 || enSalida;
+    selectorPiso.replaceChildren(...areas.map(([p, nombre]) => h('button', {
+      type: 'button', class: `casa-piso ${p === PATIO ? 'es-patio' : ''} ${escena.piso === p ? 'activo' : ''}`, 'aria-pressed': escena.piso === p,
+      onclick: () => irArea(p),
+    }, p === PATIO ? '🌳 ' : '', nombre)));
+  }
+  function irArea(p) {
+    if (escena.viajando || escena.piso === p) return;
+    if (sel) cancelar();
+    cerrarMenu();
+    escena.verArea(p);
+    escena.limpiarMarcas();
+    pintarPisos();
   }
   pintarPisos();
 
-  // ================================================================ decorar
-  let modo = 'ver';
-  let pestana = 'comprar';
-  let categoria = 'muebles';
-  let sel = null; // { id, tipo, nuevo, guardado, original, guardando }
-
+  // ================================================================ la barrita de abajo
   const guardadosCount = () => datos.muebles.filter((m) => m.x == null).length;
 
   function pintarBarra() {
     pintarFlotante();
-    const b = (texto, ic, alTocar, clase = 'blanco') => h('button', { type: 'button', class: `boton chico ${clase}`, onclick: alTocar }, icono(ic), texto);
-    if (modo === 'ver') {
-      decorar.hidden = true;
-      barra.hidden = false;
-      if (!enSalida) ayuda.textContent = 'Toca el piso y tu personaje camina hasta allá. Toca un mueble para que lo use, a tu pareja para darle un abrazo, o a tu personaje para más cositas 💛';
-      if (enSalida) {
-        barra.replaceChildren(h('button', { type: 'button', class: 'boton chico blanco', onclick: () => escena.volverACasa() }, '🏠 Volver a casa'));
-        deseos.hidden = true;
-        return;
-      }
-      deseos.hidden = false;
-      barra.replaceChildren(
-        h('button', { type: 'button', class: 'boton chico fresa', onclick: () => elegirSalida() }, '🚪 Salir'),
-        b('Decorar', 'mover', () => entrarDecorar(), 'sol'),
-        b('Mi personaje', 'personaje', () => navegar('casa/personaje')));
+    const editando = modo === 'decorar';
+    interruptor.classList.toggle('activo', editando);
+    interruptor.setAttribute('aria-checked', String(editando));
+    interruptor.disabled = enSalida;
+    botonDeseos.hidden = enSalida || editando;
+    lugarEscena.classList.toggle('editando', editando);
+    const b = (texto, ic, alTocar, clase = '') => h('button', { type: 'button', class: `casa-accion ${clase}`, onclick: alTocar },
+      typeof ic === 'string' ? h('span', { class: 'casa-accion-ic', 'aria-hidden': 'true' }, ic) : ic, h('span', null, texto));
+    if (enSalida) {
+      barra.replaceChildren(b('Volver a casa', '🏠', () => escena.volverACasa(), 'ancha'));
       return;
     }
-    barra.hidden = true;
-    deseos.hidden = true;
-    decorar.hidden = false;
-    ayuda.textContent = sel
-      ? (sel.nuevo ? 'Arrástralo con el dedo hasta donde lo quieras y toca «Comprar».' : sel.guardado ? 'Arrástralo hasta donde lo quieras y toca «Poner».' : 'Arrástralo para moverlo (se guarda solito al soltarlo).')
-      : 'Elige algo del catálogo, o arrastra un mueble para moverlo.';
-    pintarDecorar();
+    if (!editando) {
+      barra.replaceChildren(
+        b('Salir', '🚪', () => elegirSalida(), 'fresa'),
+        b('Tienda', '🛍️', () => abrirTienda('comprar'), 'sol'),
+        b('Mi personaje', icono('personaje'), () => navegar('casa/personaje')));
+      return;
+    }
+    const n = guardadosCount();
+    barra.replaceChildren(
+      b('Tienda', '🛍️', () => abrirTienda('comprar'), 'sol'),
+      b(n ? `Mis cosas (${n})` : 'Mis cosas', '📦', () => abrirTienda('caja')),
+      b('Cuarto', '🎨', () => abrirTienda('cuarto')),
+      b('Listo', icono('check'), salirDecorar, 'menta'));
+    decir(sel
+      ? (sel.nuevo ? 'Arrástralo hasta donde lo quieras y toca «Comprar».' : sel.guardado ? 'Arrástralo hasta donde lo quieras y toca «Poner».' : 'Arrástralo para moverlo (se guarda solito al soltarlo).')
+      : 'Arrastra lo que quieras mover, o saca algo nuevo de la tienda 🛍️', { fija: true });
   }
 
-  function pintarDecorar() {
-    const pestanas = [['comprar', '🛍️ Comprar'], ['caja', `📦 Mis cosas${guardadosCount() ? ` (${guardadosCount()})` : ''}`], ['cuarto', '🎨 Cuarto']];
-    const cabeza = h('div', { class: 'decorar-pestanas', role: 'tablist' },
-      pestanas.map(([id, texto]) => h('button', { type: 'button', role: 'tab', class: `decorar-pestana ${pestana === id ? 'activa' : ''}`, 'aria-selected': pestana === id, onclick: () => { pestana = id; pintarDecorar(); } }, texto)),
-      h('button', { type: 'button', class: 'boton fresa chico decorar-listo', onclick: salirDecorar }, icono('check'), 'Listo'));
-    let lista = [];
+  function entrarDecorar() {
+    if (enSalida) return;
+    cerrarMenu();
+    modo = 'decorar';
+    escena.verRejilla(true);
+    pintarBarra();
+  }
+  function salirDecorar() {
+    if (sel) cancelar();
+    modo = 'ver';
+    escena.verRejilla(false);
+    escena.limpiarMarcas();
+    decir('');
+    pintarBarra();
+  }
+
+  // ================================================================ la tienda 🛍️
+  let tienda = null; // { cerrar, cuerpo }
+  function abrirTienda(cual = pestana) {
+    pestana = cual;
+    cerrarMenu();
+    const cuerpo = h('div', { class: 'tienda' });
+    const { cerrar } = hoja({ titulo: '🛍️ Tienda', clase: 'hoja-tienda hoja-tienda-casa', contenido: cuerpo, acciones: [{ texto: 'Cerrar', clase: 'blanco' }], alCerrar: () => { tienda = null; } });
+    tienda = { cerrar, cuerpo };
+    pintarTienda();
+  }
+  const cerrarTienda = () => { if (tienda) tienda.cerrar(); };
+
+  function pintarTienda() {
+    if (!tienda) return;
+    const n = guardadosCount();
+    const pestanas = [['comprar', '🛍️ Comprar'], ['caja', `📦 Mis cosas${n ? ` (${n})` : ''}`], ['cuarto', '🎨 Cuarto'], ['mascotas', '🐾 Mascotas']];
+    const cabeza = h('div', { class: 'tienda-pestanas', role: 'tablist' },
+      pestanas.map(([id, texto]) => h('button', { type: 'button', role: 'tab', class: `chip ${pestana === id ? 'activa' : ''}`, 'aria-selected': pestana === id, onclick: () => { pestana = id; pintarTienda(); } }, texto)));
+    const saldo = h('p', { class: 'tienda-saldo' }, `Tienen 🪙 ${datos.monedas}`);
     let cats = null;
+    let nota = null;
+    let lista = [];
     if (pestana === 'comprar') {
       cats = h('div', { class: 'decorar-cats' }, CATEGORIAS.map(([id, nombre, emoji]) => h('button', {
-        type: 'button', class: `chip ${categoria === id ? 'activa' : ''}`, onclick: () => { categoria = id; pintarDecorar(); },
+        type: 'button', class: `chip ${categoria === id ? 'activa' : ''}`, onclick: () => { categoria = id; pintarTienda(); },
       }, `${emoji} ${nombre}`)));
+      if (categoria === 'jardin') nota = h('p', { class: 'tienda-nota' }, datos.patio ? '🌳 Para el patio (aunque también se pueden poner adentro).' : '🌳 Se ven lindas en el patio (está en «Cuarto»), pero también se pueden poner adentro.');
+      if (categoria === 'pared') nota = h('p', { class: 'tienda-nota' }, 'Van colgadas en las paredes de adentro.');
       lista = datos.catalogo.filter((m) => m.cat === categoria).map((t) => tarjeta(t, {
         precio: `🪙 ${t.precio}`, caro: datos.monedas < t.precio,
-        alTocar: () => (datos.monedas < t.precio ? aviso(`Les faltan ${t.precio - datos.monedas} 🪙. ¡A dibujar! ✏️`) : empezarNuevo(t)),
+        alTocar: () => (datos.monedas < t.precio ? aviso(`Les faltan ${t.precio - datos.monedas} 🪙. ¡A dibujar! ✏️`) : elegirNuevo(t)),
       }));
     } else if (pestana === 'caja') {
       const guardados = datos.muebles.filter((m) => m.x == null);
       lista = guardados.length
-        ? guardados.map((m) => tarjeta(tipos.get(m.tipo), { precio: 'Ponerlo', alTocar: () => empezarGuardado(m) }))
+        ? guardados.map((m) => tarjeta(tipos.get(m.tipo), { precio: 'Ponerlo', alTocar: () => elegirGuardado(m) }))
         : [h('p', { class: 'decorar-vacio' }, 'Aquí aparece lo que guarden. ¡Por ahora nada! 📦')];
-    } else {
+    } else if (pestana === 'cuarto') {
       lista = datos.catalogo.filter((m) => DEL_CUARTO.has(m.cat)).map((t) => {
         const tiene = datos.tiene.includes(t.id);
         const puesto = (t.cat === 'pintura' || t.cat === 'piso') ? datos.ajustes[t.cat] === t.id : tiene;
         return tarjeta(t, {
           muestra: true,
-          precio: puesto ? '✓ Puesto' : tiene ? 'Ponerlo' : t.precio ? `🪙 ${t.precio}` : 'Gratis',
+          precio: t.cat === 'casa' && tiene ? '✓ Ir' : puesto ? '✓ Puesto' : tiene ? 'Ponerlo' : t.precio ? `🪙 ${t.precio}` : 'Gratis',
           caro: !tiene && datos.monedas < t.precio,
           puesto,
           alTocar: () => cambiarCuarto(t),
         });
       });
+    } else {
+      nota = h('p', { class: 'tienda-nota' }, `Viven en la casa (y en el patio): siguen a sus dueños, juegan y duermen la siesta. Tóquenlas para mimarlas: cuidar a cada una da +${vida.premios.mascota?.monedas ?? 3} 🪙 y +${vida.premios.mascota?.carino ?? 1} 💞 al día.`);
+      lista = [...tiposMascota.values()].map((t) => {
+        const suya = datos.mascotas.find((m) => m.tipo === t.id);
+        return h('div', { class: `tienda-item mascota-item ${suya ? 'puesto' : ''}` },
+          h('img', { class: 'tienda-foto', src: escena.fotoMascota(t.id), alt: '', draggable: 'false' }),
+          h('span', { class: 'tienda-nombre' }, suya ? suya.nombre : t.nombre),
+          h('small', { class: 'mascota-tipo' }, suya ? `Su ${t.nombre.toLowerCase()} 💕` : 'Busca hogar'),
+          suya
+            ? h('button', { type: 'button', class: 'boton chico blanco', onclick: () => renombrar(suya) }, '✏️ Nombre')
+            : h('button', { type: 'button', class: `boton chico ${datos.monedas < t.precio ? 'blanco' : 'fresa'}`, onclick: () => adoptar(t) }, `Adoptar · 🪙 ${t.precio}`));
+      });
     }
-    decorar.replaceChildren(...[cabeza, cats, h('div', { class: 'decorar-tira' }, lista)].filter(Boolean));
+    tienda.cuerpo.replaceChildren(...[saldo, cabeza, cats, nota, h('div', { class: 'tienda-rejilla' }, lista)].filter(Boolean));
   }
 
   function tarjeta(t, { precio, caro = false, puesto = false, muestra = false, alTocar }) {
     const cuantos = datos.muebles.filter((m) => m.tipo === t.id).length;
-    return h('button', { type: 'button', class: `decorar-item ${caro ? 'caro' : ''} ${puesto ? 'puesto' : ''}`, onclick: alTocar, title: t.nombre },
+    return h('button', { type: 'button', class: `tienda-item ${caro ? 'caro' : ''} ${puesto ? 'puesto' : ''}`, onclick: alTocar, title: t.nombre },
       muestra
         ? h('span', { class: 'tienda-muestra', style: { '--tono': t.color } }, t.emoji)
-        : h('img', { class: 'decorar-foto', src: escena.foto(t.id), alt: '', draggable: 'false' }),
-      h('span', { class: 'decorar-nombre' }, t.nombre),
+        : h('img', { class: 'tienda-foto', src: escena.foto(t.id), alt: '', draggable: 'false' }),
+      h('span', { class: 'tienda-nombre' }, t.nombre),
       h('span', { class: 'tienda-precio' }, precio),
       cuantos > 0 && !muestra && pestana === 'comprar' && h('span', { class: 'tienda-tienen' }, `×${cuantos}`));
   }
 
-  function entrarDecorar() { modo = 'decorar'; escena.verRejilla(true); pintarBarra(); }
-  function salirDecorar() { if (sel) cancelar(); modo = 'ver'; escena.verRejilla(false); escena.limpiarMarcas(); pintarBarra(); }
+  // Lo que se elige en la tienda aparece en la casa, en modo edición, para acomodarlo.
+  function prepararPara(t) {
+    cerrarTienda();
+    if (t.cat === 'pared' && escena.piso === PATIO) irArea(0); // en el patio no hay paredes
+    if (modo !== 'decorar') entrarDecorar();
+  }
+  function elegirNuevo(t) { prepararPara(t); empezarNuevo(t); }
+  function elegirGuardado(m) { prepararPara(tipos.get(m.tipo)); empezarGuardado(m); }
 
+  // ================================================================ decorar
   // ---- ¿cabe? (las mismas reglas que el servidor, para pintar verde o rojo)
-  const enEscalera = (x, z) => datos.pisos >= 2 && esc && x === esc.x && z >= esc.desde && z <= esc.hasta;
+  const enEscalera = (x, z, piso) => piso < PATIO && datos.pisos >= 2 && esc && x === esc.x && z >= esc.desde && z <= esc.hasta;
+  const enPuerta = (x, z, piso) => datos.patio && (piso === 0 || piso === PATIO) && x === datos.puerta.x && z === datos.puerta.z;
   function cabe(dato) {
     const t = tipos.get(dato.tipo);
     const piso = dato.piso || 0;
     if (t.cat === 'pared') {
+      if (piso === PATIO) return false;
       if (dato.x < 0 || dato.x + t.w > LADO) return false;
+      if (datos.patio && piso === 0 && dato.pared === 'der' && dato.x <= datos.puerta.x && datos.puerta.x < dato.x + t.w) return false;
       return !datos.muebles.some((m) => m.id !== dato.id && m.x != null && (m.piso || 0) === piso && m.pared === dato.pared && tipos.get(m.tipo).cat === 'pared'
         && dato.x < m.x + tipos.get(m.tipo).w && m.x < dato.x + t.w);
     }
     const celdas = escena.casillasDe(dato);
-    if (celdas.some(([x, z]) => x >= LADO || z >= LADO || x < 0 || z < 0 || enEscalera(x, z))) return false;
+    if (celdas.some(([x, z]) => x >= LADO || z >= LADO || x < 0 || z < 0 || enEscalera(x, z, piso) || enPuerta(x, z, piso))) return false;
     const ocupadas = new Set();
     for (const m of datos.muebles) {
       if (m.id === dato.id || m.x == null || (m.piso || 0) !== piso) continue;
@@ -215,9 +314,9 @@ export async function pantallaCasa(cont, vigente) {
     return ok;
   }
 
-  // El primer lugar libre del piso que se está mirando (cerca del centro).
+  // El primer lugar libre del área que se está mirando (cerca del centro).
   function primerLugar(t, id) {
-    const piso = escena.piso;
+    const piso = t.cat === 'pared' && escena.piso === PATIO ? 0 : escena.piso;
     if (t.cat === 'pared') {
       for (const pared of ['der', 'izq']) {
         for (let x = 0; x <= LADO - t.w; x += 1) {
@@ -347,7 +446,7 @@ export async function pantallaCasa(cont, vigente) {
         datos.muebles.push(nuevo);
         ponerUno(nuevo);
         chispas('🪙', monedas, 6);
-        aviso(`¡Listo! ${t.nombre} ya está en la casa ✨`, 2400);
+        aviso(`¡Listo! ${t.nombre} ya está en ${lugar.piso === PATIO ? 'el patio' : 'la casa'} ✨`, 2400);
       } else {
         await api.poner({ id: sel.id, ...lugar });
         Object.assign(datos.muebles.find((m) => m.id === sel.id), lugar);
@@ -421,27 +520,33 @@ export async function pantallaCasa(cont, vigente) {
     flotante.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
   });
 
-  // ---- pintura, piso y segundo piso
+  // ---- pintura, piso, segundo piso y patio
   async function cambiarCuarto(t) {
     const tiene = datos.tiene.includes(t.id);
     if (t.cat === 'casa') {
-      if (tiene) { escena.verPiso(1); pintarPisos(); return; }
-      if (datos.monedas < t.precio) { aviso(`Les faltan ${t.precio - datos.monedas} 🪙 para el segundo piso. ¡A dibujar! ✏️`); return; }
-      const si = await confirmar_({ titulo: '¿Comprar el segundo piso? 🏠', texto: `Cuesta ${t.precio} 🪙. Trae una escalera junto a la pared izquierda: si hay algo ahí, se guarda en «Mis cosas».`, no: 'Ahora no', si: '¡Comprarlo!' });
+      const esPatio = t.id === 'patio';
+      const area = esPatio ? PATIO : 1;
+      if (tiene) { cerrarTienda(); irArea(area); return; }
+      if (datos.monedas < t.precio) { aviso(`Les faltan ${t.precio - datos.monedas} 🪙 para ${esPatio ? 'el patio' : 'el segundo piso'}. ¡A dibujar! ✏️`); return; }
+      const si = await confirmar_(esPatio
+        ? { titulo: '¿Comprar el patio? 🌳', texto: `Cuesta ${t.precio} 🪙. Trae una puerta al fondo de la pared derecha del primer piso (si hay algo ahí, se guarda en «Mis cosas»). Afuera hay pasto, una cerquita y lugar para el jardín y las mascotas.`, no: 'Ahora no', si: '¡Comprarlo!' }
+        : { titulo: '¿Comprar el segundo piso? 🏠', texto: `Cuesta ${t.precio} 🪙. Trae una escalera junto a la pared izquierda: si hay algo ahí, se guarda en «Mis cosas».`, no: 'Ahora no', si: '¡Comprarlo!' });
       if (!si) return;
       try {
         const r = await api.comprar(t.id);
         datos.monedas = r.monedas;
         datos.tiene.push(t.id);
-        datos.pisos = 2;
+        if (esPatio) datos.patio = true; else datos.pisos = 2;
         for (const id of r.guardados || []) { escena.moverMueble(id, { x: null }); datos.muebles.find((m) => m.id === id).x = null; }
-        escena.ponerCuarto(datos.ajustes, 2);
-        escena.verPiso(1);
+        if (sel) cancelar();
+        escena.ponerCuarto(datos.ajustes, datos.pisos, datos.patio);
+        cerrarTienda();
+        escena.verArea(area);
         pintarPisos();
         pintarMonedas();
-        pintarDecorar();
-        chispas('🏠', monedas, 6);
-        aviso('¡Ya tienen segundo piso! 🏠 Arriba hay espacio para decorar.', 3600);
+        pintarBarra();
+        chispas(esPatio ? '🌳' : '🏠', monedas, 6);
+        aviso(esPatio ? '¡Ya tienen patio! 🌳 Sus personajes y mascotas pueden salir por la puerta.' : '¡Ya tienen segundo piso! 🏠 Arriba hay espacio para decorar.', 3800);
       } catch { aviso('No se pudo comprar. Revisa la conexión.'); }
       return;
     }
@@ -456,9 +561,68 @@ export async function pantallaCasa(cont, vigente) {
         pintarMonedas();
       }
       datos.ajustes[t.cat] = t.id;
-      escena.ponerCuarto(datos.ajustes, datos.pisos);
-      pintarDecorar();
+      escena.ponerCuarto(datos.ajustes, datos.pisos, datos.patio);
+      pintarTienda();
     } catch { aviso('No se pudo cambiar. Revisa la conexión.'); }
+  }
+
+  // ================================================================ las mascotas 🐾
+  function pedirNombre({ titulo, valor = '', si = 'Listo' }) {
+    return new Promise((ok) => {
+      let resultado = null;
+      const entrada = h('input', { type: 'text', class: 'campo', maxlength: String(datos.nombreMax || 20), value: valor, 'aria-label': 'Nombre', autocomplete: 'off', enterkeyhint: 'done' });
+      const { cerrar } = hoja({
+        titulo,
+        contenido: h('div', { class: 'hoja-nombre' }, entrada),
+        acciones: [{ texto: 'Mejor no', clase: 'blanco' }, { texto: si, clase: 'fresa', onClick: () => { resultado = entrada.value.trim() || null; } }],
+        alCerrar: () => ok(resultado),
+      });
+      entrada.addEventListener('keydown', (e) => { if (e.key === 'Enter') { resultado = entrada.value.trim() || null; cerrar(); } });
+      setTimeout(() => { entrada.focus(); entrada.select(); }, 280);
+    });
+  }
+  async function adoptar(t) {
+    if (datos.monedas < t.precio) { aviso(`Les faltan ${t.precio - datos.monedas} 🪙 para adoptarlo. ¡A dibujar! ✏️`); return; }
+    const nombre = await pedirNombre({ titulo: `¿Cómo se va a llamar su ${t.nombre.toLowerCase()}? ${t.emoji}`, valor: t.sugerido || '', si: `Adoptar · 🪙 ${t.precio}` });
+    if (!nombre) return;
+    try {
+      const r = await api.adoptar(t.id, nombre);
+      datos.monedas = r.monedas;
+      datos.mascotas.push(r.mascota);
+      pintarMonedas();
+      cerrarTienda();
+      escena.ponerMascota(r.mascota, { area: escena.piso });
+      setTimeout(() => { escena.tocarMascota(r.mascota.id); lluviaDeCorazones(16); }, 450);
+      aviso(`¡${r.mascota.nombre} ya vive con ustedes! 🐾`, 3400);
+    } catch (e) {
+      if (e.datos?.error === 'sin_monedas') { datos.monedas = e.datos.monedas; pintarMonedas(); aviso('No les alcanza 😿'); return; }
+      aviso(e.datos?.error === 'ya_la_tienen' ? 'Ya tienen uno 💕' : e.datos?.error === 'nombre_invalido' ? 'Ese nombre no sirve: de 1 a 20 letras.' : 'No se pudo adoptar. Revisa la conexión.');
+    }
+  }
+  async function renombrar(m) {
+    const nombre = await pedirNombre({ titulo: `Un nombre nuevo para ${m.nombre}`, valor: m.nombre, si: 'Guardar' });
+    if (!nombre || nombre === m.nombre) return;
+    try {
+      await api.nombrarMascota(m.id, nombre);
+      m.nombre = nombre;
+      escena.nombrarMascota(m.id, nombre);
+      pintarTienda();
+    } catch { aviso('No se pudo cambiar el nombre.'); }
+  }
+  // Tocar a una mascota: da un saltito y sale su menú (acariciar, un premio, jugar).
+  function abrirMenuMascota(id) {
+    const m = datos.mascotas.find((x) => x.id === id);
+    if (!m) return;
+    const gatito = m.tipo === 'siames';
+    abrirMenu([['acariciar', '🥰', 'Acariciar'], ['premio', gatito ? '🐟' : '🦴', 'Un premio'], ['jugar', gatito ? '🧶' : '🎾', 'Jugar']].map(([tipo, emoji, texto]) => ({
+      emoji, texto,
+      alTocar: () => { escena.mimarMascota(yo.id, id, tipo); cuidarMascota(m); },
+    })), `${gatito ? '🐱' : '🐶'} ${m.nombre}`);
+  }
+  function cuidarMascota(m) {
+    if ((vida.mascotasHoy || []).includes(m.id)) return;
+    vida.mascotasHoy = [...(vida.mascotasHoy || []), m.id];
+    setTimeout(() => premiar({ tipo: 'mascota', id: m.id }, `🐾 ¡${m.nombre} está feliz!`), 2600);
   }
 
   // ================================================================ tocar la casa
@@ -504,7 +668,7 @@ export async function pantallaCasa(cont, vigente) {
       if (que.personaje === yo.id) {
         const a = datos.animo[yo.id] || {};
         escena.tocarPersonaje(yo.id, a.pospuso ? (a.pospuso === 'mal' ? '🤒' : '💼') : '😊');
-        abrirMenu();
+        abrirMenuPersonaje();
       } else {
         // tocar a tu pareja: tu personaje va a darle un abrazo
         escena.irAbrazar(yo.id, pareja.id);
@@ -512,6 +676,10 @@ export async function pantallaCasa(cont, vigente) {
         const a = datos.animo[pareja.id] || {};
         aviso(a.pospuso ? `${pareja.nombre} ${a.pospuso === 'mal' ? 'no se siente bien hoy 🤒' : 'está ocupado hoy 💼'}. ¡Un abracito!` : `¡Abrazo para ${pareja.nombre}! 🤗`, 2200);
       }
+      return;
+    }
+    if (que.mascota != null) {
+      if (escena.tocarMascota(que.mascota)) abrirMenuMascota(que.mascota);
       return;
     }
     // ☁️ Easter egg: si tocas al perrito nube, sale volando con sus orejas.
@@ -526,8 +694,6 @@ export async function pantallaCasa(cont, vigente) {
   escena.lienzo.addEventListener('pointercancel', () => { toque = null; });
 
   // ================================================================ la vida en la casa 💞
-  let vida = datos.vida;
-  let enSalida = false;
   const nombreDe = (id) => (id === yo.id ? yo.nombre : pareja.nombre);
   const cuentaDe = (id) => (id === yo.id ? yo : pareja);
 
@@ -538,21 +704,39 @@ export async function pantallaCasa(cont, vigente) {
     chipCarino.setAttribute('aria-label', `Cariño: nivel ${n.nivel}, ${n.nombre}. Toca para ver más.`);
   }
 
-  function pintarDeseos() {
-    const lista = [pareja.id, yo.id].map((id) => {
+  // ---- los deseos del día (un botoncito encima de la casa; se ven en una hoja)
+  let hojaDeseos = null;
+  function tarjetasDeseos() {
+    return [pareja.id, yo.id].map((id) => {
       const d = vida.deseos[id];
       if (!d) return null;
       const quien = cuentaDe(id);
-      const texto = `${quien.nombre} ${d.texto} ${d.emoji}`;
       return h('article', { class: `deseo ${d.cumplido ? 'cumplido' : ''}`, style: { '--color': quien.color } },
         h('span', { class: 'deseo-cara' }, caritaDe(quien, 'chica')),
-        h('p', { class: 'deseo-texto' }, h('small', null, '💭 Deseo de hoy'), texto),
+        h('p', { class: 'deseo-texto' }, h('small', null, '💭 Deseo de hoy'), `${quien.nombre} ${d.texto} ${d.emoji}`),
         d.cumplido
           ? h('span', { class: 'deseo-hecho' }, '✓ Cumplido')
-          : h('button', { type: 'button', class: 'boton chico sol', onclick: () => cumplirDeseo(id) }, d.salida ? '¡Vamos!' : '¡Hacerlo!'));
+          : h('button', { type: 'button', class: 'boton chico sol', onclick: () => { if (hojaDeseos) hojaDeseos.cerrar(); cumplirDeseo(id); } }, d.salida ? '¡Vamos!' : '¡Hacerlo!'));
     }).filter(Boolean);
-    deseos.replaceChildren(...lista);
+  }
+  function pintarDeseos() {
+    const faltan = [pareja.id, yo.id].filter((id) => vida.deseos[id] && !vida.deseos[id].cumplido).length;
+    botonDeseos.replaceChildren(h('span', { class: 'casa-deseos-ic', 'aria-hidden': 'true' }, '💭'), h('span', { class: `casa-deseos-n ${faltan ? '' : 'listo'}`, 'aria-hidden': 'true' }, faltan ? String(faltan) : '✓'));
+    botonDeseos.setAttribute('aria-label', faltan ? `Los deseos de hoy: faltan ${faltan}` : 'Los deseos de hoy: ¡cumplidos!');
+    botonDeseos.classList.toggle('pendiente', faltan > 0);
     escena.ponerDeseos(Object.fromEntries(Object.entries(vida.deseos).filter(([, d]) => !d.cumplido).map(([id, d]) => [id, d.emoji])));
+    if (hojaDeseos) hojaDeseos.cuerpo.replaceChildren(...tarjetasDeseos());
+  }
+  function verDeseos() {
+    cerrarMenu();
+    const cuerpo = h('div', { class: 'vida-deseos' }, ...tarjetasDeseos());
+    const { cerrar } = hoja({
+      titulo: '💭 Los deseos de hoy',
+      contenido: h('div', null, h('p', { class: 'hoja-texto' }, `Cada quien tiene uno distinto cada día. Cumplirlo da +${vida.premios.deseo.monedas} 🪙 y +${vida.premios.deseo.carino} 💞.`), cuerpo),
+      acciones: [{ texto: 'Cerrar', clase: 'blanco' }],
+      alCerrar: () => { hojaDeseos = null; },
+    });
+    hojaDeseos = { cerrar, cuerpo };
   }
 
   async function premiar(cuerpo, quePaso) {
@@ -591,6 +775,7 @@ export async function pantallaCasa(cont, vigente) {
 
   // ---- salir de la casa
   function elegirSalida() {
+    cerrarMenu();
     let cerrar = () => {};
     ({ cerrar } = hoja({
       titulo: '🚪 ¿A dónde van?',
@@ -611,23 +796,16 @@ export async function pantallaCasa(cont, vigente) {
     cerrarMenu();
     enSalida = true;
     lugarEscena.classList.add('en-salida');
-    selectorPiso.hidden = true;
+    pintarPisos();
     pintarBarra();
     let cancelado = false;
-    const volver = () => { cancelado = true; };
     const original = escena.volverACasa;
-    escena.volverACasa = () => { volver(); original(); };
-    const narrar = (texto) => {
-      ayuda.classList.remove('narra');
-      void ayuda.offsetWidth;
-      ayuda.classList.add('narra');
-      ayuda.textContent = texto;
-    };
-    await escena.salir(id, { orden: [yo.id, pareja.id], alNarrar: narrar });
+    escena.volverACasa = () => { cancelado = true; original(); };
+    await escena.salir(id, { orden: [yo.id, pareja.id], alNarrar: (texto) => decir(texto, { fija: true, narra: true }) });
     escena.volverACasa = original;
     enSalida = false;
     lugarEscena.classList.remove('en-salida');
-    ayuda.classList.remove('narra');
+    decir('');
     pintarPisos();
     pintarBarra();
     if (!cancelado) {
@@ -637,26 +815,35 @@ export async function pantallaCasa(cont, vigente) {
     }
   }
 
-  // ---- el menú de tu personaje
+  // ---- el menú de abajo (de tu personaje o de una mascota)
   let relojMenu = null;
-  function abrirMenu() {
+  function abrirMenu(opciones, titulo = null) {
     if (enSalida || modo === 'decorar') return;
-    menuPersonaje.replaceChildren(...ACCIONES.map(([id, emoji, texto]) => h('button', {
-      type: 'button', class: 'vida-menu-boton', role: 'menuitem', 'aria-label': texto, title: texto,
-      onclick: () => {
-        cerrarMenu();
+    decir('');
+    menu.replaceChildren(...[
+      titulo && h('span', { class: 'vida-menu-titulo' }, titulo),
+      ...opciones.map(({ emoji, texto, alTocar }) => h('button', {
+        type: 'button', class: 'vida-menu-boton', role: 'menuitem', 'aria-label': texto, title: texto,
+        onclick: () => { cerrarMenu(); alTocar(); },
+      }, h('span', null, emoji), h('small', null, texto))),
+    ].filter(Boolean));
+    menu.hidden = false;
+    requestAnimationFrame(() => menu.classList.add('abierto'));
+    clearTimeout(relojMenu);
+    relojMenu = setTimeout(cerrarMenu, 6000);
+  }
+  function cerrarMenu() { clearTimeout(relojMenu); menu.classList.remove('abierto'); menu.hidden = true; }
+  function abrirMenuPersonaje() {
+    abrirMenu(ACCIONES.map(([id, emoji, texto]) => ({
+      emoji, texto,
+      alTocar: () => {
         escena.accion(yo.id, id);
         // si era el deseo de tu pareja, ¡cumplido!
         const d = vida.deseos[pareja.id];
         if (d && !d.cumplido && d.accion === id) setTimeout(() => premiar({ tipo: 'deseo', id: d.id, quien: pareja.id }, `💭 ¡Deseo de ${pareja.nombre} cumplido!`), 2600);
       },
-    }, h('span', null, emoji), h('small', null, texto))));
-    menuPersonaje.hidden = false;
-    requestAnimationFrame(() => menuPersonaje.classList.add('abierto'));
-    clearTimeout(relojMenu);
-    relojMenu = setTimeout(cerrarMenu, 6000);
+    })));
   }
-  function cerrarMenu() { clearTimeout(relojMenu); menuPersonaje.classList.remove('abierto'); menuPersonaje.hidden = true; }
 
   // ---- lo que pasa solito
   let relojEvento = null;
@@ -683,6 +870,7 @@ export async function pantallaCasa(cont, vigente) {
         h('ul', { class: 'ganancias' },
           h('li', null, `💭 Cumplir el deseo del día de cada quien: +${P.deseo.carino} (y +${P.deseo.monedas} 🪙)`),
           h('li', null, `🚪 Salir juntos: +${P.salida.carino} la primera del día (y +${P.salida.monedas} 🪙), +${P.lugar.carino} por cada lugar distinto`),
+          P.mascota && h('li', null, `🐾 Cuidar a cada mascota: +${P.mascota.carino} al día (y +${P.mascota.monedas} 🪙)`),
           h('li', null, `💐 Ver un momento bonito en la casa: +${P.evento.carino} al día`))),
       acciones: [{ texto: '¡A quererse! 💕', clase: 'fresa' }],
     });
@@ -750,10 +938,11 @@ export async function pantallaCasa(cont, vigente) {
   }
 
   pintarBarra();
-  if (!datos.muebles.length) setTimeout(() => aviso(`¡Su casita está vacía! Tienen ${datos.monedas} 🪙: toquen «Decorar» 🛍️`, 4200), 1200);
+  if (!datos.muebles.length) setTimeout(() => aviso(`¡Su casita está vacía! Tienen ${datos.monedas} 🪙: abran la tienda 🛍️`, 4200), 1200);
+  else setTimeout(() => { if (modo === 'ver' && !enSalida) decir('Toca el piso y tu personaje camina hasta allá. Toca un mueble, a tu pareja, a tu personaje o a una mascota 💛'); }, 1300);
   api.hoy().then((d) => ponerRacha(d.nivelRacha)).catch(() => {});
 
-  return () => { escena.destruir(); };
+  return () => { cerrarTienda(); escena.destruir(); };
 }
 
 // `confirmar` de ui.js (aquí "confirmar" es comprar lo que se está poniendo).

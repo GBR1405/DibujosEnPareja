@@ -16,10 +16,22 @@
 // un besito…), cada uno tiene un deseo del día (sale en una nubecita de pensamiento), hay
 // acciones para mandarles (bailar, besito, regalo) y pueden SALIR de la casa: el cuarto se
 // esconde, aparece el lugar (lugares.js) y los dos actúan un guion cortito.
+//
+// Las áreas: el 1er piso (0), el 2º piso (1, si lo compraron) y el patio (2, si lo
+// compraron), que está en su propio lugar del mundo, a un lado de la casa. Se pasa del
+// cuarto al patio por la puerta de la pared derecha. Al cambiar de área la cámara viaja:
+// el 2º piso baja desde arriba (y se va volando al bajar) y al patio se va de lado.
+//
+// Las mascotas 🐾 (mascotas3d.js) viven solas: siguen a sus dueños, se sientan, comen en
+// su platito, duermen junto a su casita (sobre todo de noche) y el perrito corretea.
+//
+// La luz sigue la hora de Costa Rica: de día, atardecer y de noche (con farolitos,
+// ventanas prendidas y luciérnagas en el patio; de día, mariposas).
 
 import * as THREE from '../../vendor/three.js';
-import { construir, construirCuarto, animarMueble, ponerFoto, ajustarContorno, ALTO_PISO } from './muebles3d.js';
+import { construir, construirCuarto, construirPatio, animarMueble, ponerFoto, ajustarContorno, ponerNoche, ALTO_PISO } from './muebles3d.js';
 import { crearPersonaje } from './personaje.js';
+import { crearMascota } from './mascotas3d.js';
 import { construirLugar } from './lugares.js';
 import { dibujarConIconos, iconosListos } from '../emoji.js';
 
@@ -46,15 +58,24 @@ const USOS = {
   cena: { pose: 'cocinar', emojis: ['🕯️', '🍝', '🍷', '💕'], dura: [7, 11] },
   adornar: { pose: 'regar', emojis: ['🎄', '⭐', '🎁', '🎅'], dura: [5, 8] },
   cafe: { pose: 'cocinar', emojis: ['☕', '🫖', '😌'], dura: [4, 7] },
+  columpiarse: { pose: 'sentado', emojis: ['😆', '🎶', '✨', '💕'], subir: 'asiento', dura: [8, 14] },
+  asar: { pose: 'cocinar', emojis: ['🔥', '😋', '🍳'], dura: [6, 10] },
+  chapotear: { pose: 'jugar', emojis: ['💧', '☀️', '😆'], dura: [5, 9] },
 };
-const EMOJI_DE = { tele: '📺', pecera: '🐠', cuadro: '🖼️', ventana: '☀️', espejo: '🪞', perrito_nube: '☁️', rollitos: '😋' };
+const EMOJI_DE = { tele: '📺', pecera: '🐠', cuadro: '🖼️', ventana: '☀️', espejo: '🪞', perrito_nube: '☁️', rollitos: '😋', fuente: '💧' };
+const PATIO = 2; // el "piso" del patio
 
 const horaCR = () => Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Costa_Rica', hour: '2-digit', hourCycle: 'h23' }).format(new Date()));
 const azar = (lista) => lista[Math.floor(Math.random() * lista.length)];
 const entre = ([a, b]) => a + Math.random() * (b - a);
 const suave = (actual, meta, rapidez, dt) => actual + (meta - actual) * (1 - Math.exp(-rapidez * dt));
+const difAngulo = (a, b) => { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; };
+const quieto = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const curva = (k) => (k < 0.5 ? 4 * k * k * k : 1 - ((-2 * k + 2) ** 3) / 2);
+// baja y rebota un poquito al final (el 2º piso que llega)
+const rebote = (k) => { const c1 = 1.25; const c3 = c1 + 1; return 1 + c3 * (k - 1) ** 3 + c1 * (k - 1) ** 2; };
 
-export function crearEscena(contenedor, { lado, catalogo, pisos: pisosIniciales = 1, escalera = null }) {
+export function crearEscena(contenedor, { lado, catalogo, pisos: pisosIniciales = 1, escalera = null, patio: patioInicial = false, puerta = null }) {
   const tipos = new Map(catalogo.map((m) => [m.id, m]));
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'low-power' });
   renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
@@ -81,62 +102,151 @@ export function crearEscena(contenedor, { lado, catalogo, pisos: pisosIniciales 
   escena.add(sol, sol.target);
 
   let pisos = pisosIniciales;
+  let hayPatio = patioInicial;
   const esc = escalera;
-  let activo = 0; // el piso que se está mirando
-  const capas = [new THREE.Group(), new THREE.Group()]; // los muebles de cada piso
+  const OX = lado + 14; // el patio está a un lado de la casa, en el mismo mundo
+  const ox = (p) => (p === PATIO ? OX : 0);
+  const oy = (p) => (p === 1 ? ALTO_PISO : 0);
+  const existe = (p) => (p === PATIO ? hayPatio : p >= 0 && p < pisos);
+  let activo = 0; // el área que se está mirando (0, 1 o PATIO)
+  const capas = [new THREE.Group(), new THREE.Group(), new THREE.Group()]; // los muebles de cada área
   escena.add(...capas);
 
-  // ---- el cuarto
+  // ---- el cuarto (y el patio)
   let cuarto = null;
+  let patio = null;
   let ajustesCuarto = null;
-  function ponerCuarto(ajustes, nuevosPisos = pisos) {
+  function ponerCuarto(ajustes, nuevosPisos = pisos, nuevoPatio = hayPatio) {
     ajustesCuarto = ajustes;
     pisos = nuevosPisos;
+    hayPatio = nuevoPatio;
     if (cuarto) escena.remove(cuarto.grupo);
-    cuarto = construirCuarto(lado, { pintura: tipos.get(ajustes.pintura), piso: tipos.get(ajustes.piso) }, { pisos, escalera: esc });
+    const pintura = tipos.get(ajustes.pintura);
+    cuarto = construirCuarto(lado, { pintura, piso: tipos.get(ajustes.piso) }, { pisos, escalera: esc, puerta: hayPatio ? puerta : null });
     escena.add(cuarto.grupo);
+    if (patio) { escena.remove(patio.grupo); patio = null; }
+    if (hayPatio) {
+      patio = construirPatio(lado, { puerta, pintura });
+      patio.grupo.position.x = OX;
+      patio.grupo.add(bichos.grupo);
+      escena.add(patio.grupo);
+    }
     recalcular();
-    verPiso(Math.min(activo, pisos - 1));
+    verArea(existe(activo) ? activo : 0, { animar: false });
   }
 
-  // ---- qué piso se ve (el de arriba se esconde cuando se mira el de abajo)
-  function verPiso(p) {
-    activo = Math.max(0, Math.min(pisos - 1, p));
-    if (cuarto) cuarto.niveles.forEach((n, i) => { n.grupo.visible = i <= activo; });
-    capas.forEach((c, i) => { c.visible = i <= activo; });
-    rejilla.position.y = activo * ALTO_PISO + 0.025;
-    const base = activo * ALTO_PISO;
-    sol.position.set(lado / 2 + 6, base + 12, lado / 2 + 3);
-    sol.target.position.set(lado / 2, base, lado / 2);
-    ajustar();
+  // ---- la cámara: cada área tiene su encuadre (que quepa entera)
+  const camaraAux = new THREE.OrthographicCamera();
+  function encuadre(area) {
+    const w = contenedor.clientWidth || 1;
+    const h = contenedor.clientHeight || 1;
+    const x0a = ox(area);
+    const base = oy(area);
+    const centro = new THREE.Vector3(x0a + lado / 2, base + 0.9, lado / 2);
+    camaraAux.position.copy(centro).addScaledVector(dir, 40);
+    camaraAux.lookAt(centro);
+    camaraAux.updateMatrixWorld();
+    const vista = camaraAux.matrixWorldInverse;
+    let x0 = Infinity; let x1 = -Infinity; let y0 = Infinity; let y1 = -Infinity;
+    const puntos = [];
+    for (const x of [-0.3, lado]) for (const y of [base - 0.55, base + 4]) for (const z of [-0.3, lado]) puntos.push([x0a + x, y, z]);
+    if (area === PATIO) puntos.push([x0a - 1.9, 4.4, -1.4], [x0a - 1.9, -0.5, lado]); // el árbol grande
+    for (const [x, y, z] of puntos) {
+      const q = new THREE.Vector3(x, y, z).applyMatrix4(vista);
+      x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); y0 = Math.min(y0, q.y); y1 = Math.max(y1, q.y);
+    }
+    const margen = 0.35;
+    let ancho = x1 - x0 + margen * 2;
+    let alto = y1 - y0 + margen * 2;
+    if (ancho / alto > w / h) alto = ancho * (h / w); else ancho = alto * (w / h);
+    return { centro, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, ancho, alto };
+  }
+  let vista = null; // el encuadre que se ve ahora
+  let viaje = null; // el viaje de la cámara entre áreas
+  let alzado = 0;   // cuánto está levantado el 2º piso (cuando llega o se va volando)
+  function aplicarVista(v) {
+    camara.position.copy(v.centro).addScaledVector(dir, 40);
+    camara.lookAt(v.centro);
+    Object.assign(camara, { left: v.cx - v.ancho / 2, right: v.cx + v.ancho / 2, top: v.cy + v.alto / 2, bottom: v.cy - v.alto / 2 });
+    camara.updateProjectionMatrix();
+    camara.updateMatrixWorld();
+  }
+  const mezclar = (a, b, k) => ({ centro: a.centro.clone().lerp(b.centro, k), cx: a.cx + (b.cx - a.cx) * k, cy: a.cy + (b.cy - a.cy) * k, ancho: a.ancho + (b.ancho - a.ancho) * k, alto: a.alto + (b.alto - a.alto) * k });
+
+  // Qué se ve: la casa (con o sin el 2º piso) y/o el patio.
+  function mostrar({ casa, nivel1, afuera }) {
+    if (cuarto) {
+      cuarto.grupo.visible = casa;
+      cuarto.niveles.forEach((n, i) => { n.grupo.visible = i === 0 || nivel1; });
+    }
+    capas[0].visible = casa;
+    capas[1].visible = casa && nivel1;
+    capas[PATIO].visible = afuera;
+    if (patio) patio.grupo.visible = afuera;
+  }
+  function ponerAlzado(y) {
+    alzado = y;
+    if (cuarto && cuarto.niveles[1]) cuarto.niveles[1].grupo.position.y = y;
+    capas[1].position.y = y;
+  }
+  const areaVisible = (a) => (a === PATIO ? Boolean(patio && patio.grupo.visible) : Boolean(cuarto && cuarto.grupo.visible) && (a === 0 || capas[1].visible));
+
+  // ---- ver un área (con su viaje de cámara)
+  function verArea(area, { animar = true } = {}) {
+    const meta = existe(area) ? area : 0;
+    const antes = activo;
+    activo = meta;
+    const base = oy(meta);
+    sol.position.set(ox(meta) + lado / 2 + 6, base + 12, lado / 2 + 3);
+    sol.target.position.set(ox(meta) + lado / 2, base, lado / 2);
+    rejilla.position.set(ox(meta), base + 0.025, 0);
+    contenedor.dataset.area = meta === PATIO ? 'patio' : 'casa';
+    const hasta = encuadre(meta);
+    if (!animar || !vista || antes === meta || quieto()) {
+      viaje = null;
+      ponerAlzado(0);
+      mostrar({ casa: meta !== PATIO, nivel1: meta === 1, afuera: meta === PATIO });
+      vista = hasta;
+      aplicarVista(vista);
+      return;
+    }
+    const entreAreas = (antes === PATIO) !== (meta === PATIO);
+    viaje = { desde: { ...vista, centro: vista.centro.clone() }, hasta, t: 0, dur: entreAreas ? 1.05 : 0.85, antes, meta, entreAreas };
+    // durante el viaje se ve todo lo que hace falta
+    mostrar({ casa: true, nivel1: meta === 1 || antes === 1, afuera: antes === PATIO || meta === PATIO });
+    if (meta === 1 && antes === 0) ponerAlzado(7); // el 2º piso baja desde arriba
+    if (meta === 1 && antes === PATIO) ponerAlzado(0);
+  }
+  function avanzarViaje(dt) {
+    if (!viaje) return;
+    viaje.t += dt;
+    const k = Math.min(1, viaje.t / viaje.dur);
+    const v = mezclar(viaje.desde, viaje.hasta, curva(k));
+    if (viaje.entreAreas) { const z = 1 + Math.sin(k * Math.PI) * 0.16; v.ancho *= z; v.alto *= z; } // se aleja un poquito al cruzar
+    vista = v;
+    aplicarVista(v);
+    if (viaje.meta === 1 && viaje.antes === 0) ponerAlzado(7 * (1 - rebote(Math.min(1, k * 1.08))));
+    if (viaje.meta === 0 && viaje.antes === 1) ponerAlzado(7 * curva(Math.min(1, k * 1.15)) ** 1.6);
+    if (k >= 1) {
+      const meta = viaje.meta;
+      viaje = null;
+      ponerAlzado(0);
+      mostrar({ casa: meta !== PATIO, nivel1: meta === 1, afuera: meta === PATIO });
+      vista = encuadre(meta);
+      aplicarVista(vista);
+    }
   }
 
-  // ---- el tamaño: que el piso que se mira quepa entero
+  // ---- el tamaño: que el área que se mira quepa entera
   function ajustar() {
     const w = contenedor.clientWidth;
     const h = contenedor.clientHeight;
     if (!w || !h) return;
     renderer.setSize(w, h, false);
     ajustarContorno(w * renderer.getPixelRatio(), h * renderer.getPixelRatio(), renderer.getPixelRatio());
-    const base = activo * ALTO_PISO;
-    const centro = new THREE.Vector3(lado / 2, base + 0.9, lado / 2);
-    camara.position.copy(centro).addScaledVector(dir, 40);
-    camara.lookAt(centro);
-    camara.updateMatrixWorld();
-    const vista = camara.matrixWorldInverse;
-    let x0 = Infinity; let x1 = -Infinity; let y0 = Infinity; let y1 = -Infinity;
-    for (const x of [-0.3, lado]) for (const y of [base - 0.55, base + 4]) for (const z of [-0.3, lado]) {
-      const p = new THREE.Vector3(x, y, z).applyMatrix4(vista);
-      x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y);
-    }
-    const margen = 0.35;
-    let ancho = x1 - x0 + margen * 2;
-    let alto = y1 - y0 + margen * 2;
-    if (ancho / alto > w / h) alto = ancho * (h / w); else ancho = alto * (w / h);
-    const cx = (x0 + x1) / 2;
-    const cy = (y0 + y1) / 2;
-    Object.assign(camara, { left: cx - ancho / 2, right: cx + ancho / 2, top: cy + alto / 2, bottom: cy - alto / 2 });
-    camara.updateProjectionMatrix();
+    if (viaje) { viaje.hasta = encuadre(viaje.meta); return; }
+    vista = encuadre(activo);
+    aplicarVista(vista);
   }
   const observador = new ResizeObserver(ajustar);
   observador.observe(contenedor);
@@ -155,18 +265,19 @@ export function crearEscena(contenedor, { lado, catalogo, pisos: pisosIniciales 
   function colocar(entrada) {
     const { dato, obj } = entrada;
     const g = obj.grupo;
-    const base = pisoDe(dato) * ALTO_PISO;
+    const base = oy(pisoDe(dato));
+    const x0 = ox(pisoDe(dato));
     const { t, we, de } = medidas(dato);
     if (t.cat === 'pared') {
       const medio = dato.x + t.w / 2;
       if (dato.pared === 'izq') { g.position.set(0, base, medio); g.rotation.y = Math.PI / 2; } else { g.position.set(medio, base, 0); g.rotation.y = 0; }
     } else {
-      g.position.set(dato.x + we / 2, base, dato.z + de / 2);
+      g.position.set(x0 + dato.x + we / 2, base, dato.z + de / 2);
       g.rotation.y = (dato.rot * Math.PI) / 2;
     }
-    g.updateMatrixWorld(true);
-    const capa = capas[pisoDe(dato)];
+    const capa = capas[pisoDe(dato)] || capas[0];
     if (g.parent !== capa) capa.add(g);
+    g.updateMatrixWorld(true);
   }
 
   function ponerMueble(dato) {
@@ -197,7 +308,7 @@ export function crearEscena(contenedor, { lado, catalogo, pisos: pisosIniciales 
   // ================================================================ por dónde se camina
   // Cada piso tiene su cuadrícula. La escalera ocupa unas casillas abajo (y su hueco
   // arriba), y une la casilla de abajo de la escalera con la de arriba.
-  let bloqueadas = [new Set(), new Set()];
+  let bloqueadas = [new Set(), new Set(), new Set()];
   const casillasDe = (dato) => {
     const t = tipos.get(dato.tipo);
     if (!t || t.cat === 'pared' || dato.x == null) return [];
@@ -206,9 +317,11 @@ export function crearEscena(contenedor, { lado, catalogo, pisos: pisosIniciales 
     for (let i = 0; i < we; i += 1) for (let j = 0; j < de; j += 1) lista.push([dato.x + i, dato.z + j]);
     return lista;
   };
-  const enEscalera = (x, z) => pisos >= 2 && esc && x === esc.x && z >= esc.desde && z <= esc.hasta;
+  // (la escalera solo cuenta adentro: en el patio esas casillas son pasto)
+  const enEscalera = (x, z, p = 0) => p < PATIO && pisos >= 2 && esc && x === esc.x && z >= esc.desde && z <= esc.hasta;
+  const enPuerta = (p, x, z) => hayPatio && puerta && (p === 0 || p === PATIO) && x === puerta.x && z === puerta.z;
   function recalcular() {
-    bloqueadas = [new Set(), new Set()];
+    bloqueadas = [new Set(), new Set(), new Set()];
     for (const { dato } of objetos.values()) {
       const t = tipos.get(dato.tipo);
       if (t && !t.plano) for (const [x, z] of casillasDe(dato)) bloqueadas[pisoDe(dato)].add(`${x},${z}`);
@@ -218,7 +331,7 @@ export function crearEscena(contenedor, { lado, catalogo, pisos: pisosIniciales 
       if (p.estado === 'caminando' && p.camino && p.camino.some((n) => !libre(n.p, n.x, n.z))) { p.estado = 'pensando'; p.espera = 0.2; }
     }
   }
-  const libre = (p, x, z) => p >= 0 && p < pisos && x >= 0 && z >= 0 && x < lado && z < lado && !enEscalera(x, z) && !bloqueadas[p].has(`${x},${z}`);
+  const libre = (p, x, z) => existe(p) && x >= 0 && z >= 0 && x < lado && z < lado && !enEscalera(x, z, p) && !bloqueadas[p].has(`${x},${z}`);
   const casillasLibres = (p) => {
     const l = [];
     for (let x = 0; x < lado; x += 1) for (let z = 0; z < lado; z += 1) if (libre(p, x, z)) l.push({ p, x, z });
@@ -251,6 +364,8 @@ export function crearEscena(contenedor, { lado, catalogo, pisos: pisosIniciales 
         if (n.p === 0 && n.x === esc.abajo[0] && n.z === esc.abajo[1]) vecinos.push({ p: 1, x: esc.arriba[0], z: esc.arriba[1] });
         if (n.p === 1 && n.x === esc.arriba[0] && n.z === esc.arriba[1]) vecinos.push({ p: 0, x: esc.abajo[0], z: esc.abajo[1] });
       }
+      // la puerta del patio une su casilla de adentro con la de afuera
+      if (enPuerta(n.p, n.x, n.z)) vecinos.push({ p: n.p === PATIO ? 0 : PATIO, x: n.x, z: n.z });
       for (const v of vecinos) {
         const k = clave(v);
         if (previo.has(k)) continue;
@@ -262,12 +377,12 @@ export function crearEscena(contenedor, { lado, catalogo, pisos: pisosIniciales 
     return null;
   }
 
-  // ¿Se puede ir en línea recta de `a` a `b` (en el piso p) sin rozar nada?
+  // ¿Se puede ir en línea recta de `a` a `b` (en el piso p) sin rozar nada? (en el mundo)
   function despejado(p, a, b) {
     const dist = Math.hypot(b.x - a.x, b.z - a.z);
     const pasos = Math.max(1, Math.ceil(dist / 0.12));
     for (let i = 0; i <= pasos; i += 1) {
-      const x = a.x + ((b.x - a.x) * i) / pasos;
+      const x = a.x - ox(p) + ((b.x - a.x) * i) / pasos;
       const z = a.z + ((b.z - a.z) * i) / pasos;
       for (const [ox, oz] of [[0, 0], [0.22, 0], [-0.22, 0], [0, 0.22], [0, -0.22]]) {
         if (!libre(p, Math.floor(x + ox), Math.floor(z + oz))) return false;
@@ -282,21 +397,26 @@ export function crearEscena(contenedor, { lado, catalogo, pisos: pisosIniciales 
     const puntos = [];
     camino.forEach((n, i) => {
       const anterior = camino[i - 1];
-      if (anterior && anterior.p !== n.p) {
+      if (anterior && anterior.p !== n.p && (anterior.p === PATIO || n.p === PATIO)) {
+        // por la puerta: hasta el umbral, y del otro lado aparece en el umbral de allá
+        puntos.push({ x: ox(anterior.p) + anterior.x + 0.5, y: 0, z: 0.12, p: anterior.p, fijo: true });
+        puntos.push({ x: ox(n.p) + n.x + 0.5, y: 0, z: 0.12, p: n.p, fijo: true, teleport: true });
+      } else if (anterior && anterior.p !== n.p) {
         const abajo = { x: esc.x + 0.5, y: 0, z: esc.hasta + 1 - 0.02, p: 0, escalera: true };
         const arriba = { x: esc.x + 0.5, y: ALTO_PISO, z: esc.desde + 0.02, p: 1, escalera: true };
         puntos.push(...(n.p > anterior.p ? [abajo, arriba] : [arriba, abajo]));
       }
-      puntos.push({ x: n.x + 0.5, y: n.p * ALTO_PISO, z: n.z + 0.5, p: n.p });
+      puntos.push({ x: ox(n.p) + n.x + 0.5, y: oy(n.p), z: n.z + 0.5, p: n.p });
     });
-    if (desde && puntos.length && !puntos[0].escalera) Object.assign(puntos[0], { x: desde.x, z: desde.z });
+    if (desde && puntos.length && !puntos[0].escalera && !puntos[0].fijo) Object.assign(puntos[0], { x: desde.x, z: desde.z });
     const res = [];
     let i = 0;
+    const especial = (q) => q.escalera || q.fijo;
     while (i < puntos.length) {
       res.push(puntos[i]);
       let mejor = i + 1;
-      if (!puntos[i].escalera) {
-        for (let k = i + 2; k < puntos.length && !puntos[k].escalera && puntos[k].p === puntos[i].p; k += 1) {
+      if (!especial(puntos[i])) {
+        for (let k = i + 2; k < puntos.length && !especial(puntos[k]) && puntos[k].p === puntos[i].p; k += 1) {
           if (despejado(puntos[i].p, puntos[i], puntos[k])) mejor = k;
         }
       }
@@ -342,9 +462,12 @@ export function crearEscena(contenedor, { lado, catalogo, pisos: pisosIniciales 
 
   // ================================================================ los personajes
   const personajes = [];
-  const pisoDePos = (v) => (v.y > ALTO_PISO * 0.5 ? 1 : 0);
-  const casillaDe = (v) => ({ p: pisoDePos(v), x: Math.min(lado - 1, Math.max(0, Math.floor(v.x))), z: Math.min(lado - 1, Math.max(0, Math.floor(v.z))) });
-  const centroDe = (n) => new THREE.Vector3(n.x + 0.5, n.p * ALTO_PISO, n.z + 0.5);
+  const pisoDePos = (v) => (v.x > OX - 4 ? PATIO : v.y > ALTO_PISO * 0.5 ? 1 : 0);
+  const casillaDe = (v) => {
+    const p = pisoDePos(v);
+    return { p, x: Math.min(lado - 1, Math.max(0, Math.floor(v.x - ox(p)))), z: Math.min(lado - 1, Math.max(0, Math.floor(v.z))) };
+  };
+  const centroDe = (n) => new THREE.Vector3(ox(n.p) + n.x + 0.5, oy(n.p), n.z + 0.5);
 
   function ponerPersonaje(imagen, cuenta, animo = {}) {
     const viejo = personajes.findIndex((p) => p.id === cuenta.id);
@@ -373,7 +496,7 @@ export function crearEscena(contenedor, { lado, catalogo, pisos: pisosIniciales 
     let desde = casillaDe(pos);
     // En medio de la escalera: primero termina de subir (o de bajar) y de ahí sigue. Antes
     // saltaba a la casilla libre más cercana, y parecía que se teletransportaba.
-    if (esc && pisos >= 2 && (enEscalera(desde.x, desde.z) || (pos.y > 0.05 && pos.y < ALTO_PISO - 0.05))) {
+    if (esc && pisos >= 2 && desde.p < PATIO && (enEscalera(desde.x, desde.z) || (pos.y > 0.05 && pos.y < ALTO_PISO - 0.05))) {
       const sube = pos.y >= ALTO_PISO / 2;
       const punta = sube
         ? { x: esc.x + 0.5, y: ALTO_PISO, z: esc.desde + 0.02, p: 1, escalera: true }
@@ -429,6 +552,15 @@ export function crearEscena(contenedor, { lado, catalogo, pisos: pisosIniciales 
       m.animar(dt);
       return;
     }
+    if (meta.teleport) {
+      // cruzó la puerta: aparece del otro lado
+      pos.set(meta.x, meta.y, meta.z);
+      p.desde = meta;
+      p.puntos.shift();
+      abrirPuertas();
+      m.animar(dt);
+      return;
+    }
     const enEscalera = meta.escalera && p.desde && p.desde.escalera;
     const dx = meta.x - pos.x;
     const dz = meta.z - pos.z;
@@ -436,7 +568,7 @@ export function crearEscena(contenedor, { lado, catalogo, pisos: pisosIniciales 
     const final = p.puntos.length === 1;
     // Al acercarse a una esquina ya apunta al siguiente punto: así dobla en curva.
     const sig = p.puntos[1];
-    if (!final && !meta.escalera && sig && !sig.escalera && dist < 0.28) {
+    if (!final && !meta.escalera && !meta.fijo && sig && !sig.escalera && !sig.fijo && dist < 0.28) {
       p.desde = meta;
       p.puntos.shift();
       avanzar(p, dt);
@@ -487,11 +619,16 @@ export function crearEscena(contenedor, { lado, catalogo, pisos: pisosIniciales 
     if (paso > 1e-4) m.mirarHacia(ux * derechaPantalla.x + uz * derechaPantalla.z, ux * haciaCamara.x + uz * haciaCamara.z);
     const llegue = Math.hypot(meta.x - pos.x, meta.z - pos.z) < (final ? 0.03 : 0.14);
     if (llegue) {
-      if (final || meta.escalera) { pos.x = meta.x; pos.z = meta.z; pos.y = meta.y; }
+      if (final || meta.escalera || meta.fijo) { pos.x = meta.x; pos.z = meta.z; pos.y = meta.y; }
       p.desde = meta;
       p.puntos.shift();
     }
     m.animar(dt, { avance: paso });
+  }
+
+  // La puerta del patio se abre (de los dos lados) cuando alguien pasa.
+  function abrirPuertas() {
+    for (const pu of [cuarto && cuarto.puerta, patio && patio.puerta]) if (pu) pu.abiertaHasta = t0 + 1.3;
   }
 
   function mirarA(p, punto) {
@@ -554,6 +691,7 @@ export function crearEscena(contenedor, { lado, catalogo, pisos: pisosIniciales 
           if (p.usando?.entrada !== entrada) return;
           mirarHaciaDir(p, frenteDe(entrada));
           empezar('sentado');
+          if (entrada.obj.mecedor) { entrada.obj.meciendo = true; p.usando.meciendo = true; }
         },
       });
       return;
@@ -572,6 +710,7 @@ export function crearEscena(contenedor, { lado, catalogo, pisos: pisosIniciales 
     p.usando = null;
     if (!u) { if (despues) despues(); return; }
     if (u.entrada && u.entrada.obj.disco && !personajes.some((x) => x !== p && x.usando?.entrada === u.entrada)) u.entrada.obj.sonando = false;
+    if (u.meciendo) u.entrada.obj.meciendo = false;
     const bajar = () => {
       m.ponerPose('quieto');
       const destino = centroDe(u.lugar);
@@ -598,7 +737,7 @@ export function crearEscena(contenedor, { lado, catalogo, pisos: pisosIniciales 
   const enLaEscalera = (p) => {
     const pos = p.muneco.raiz.position;
     const c = casillaDe(pos);
-    return enEscalera(c.x, c.z) || (pos.y > 0.05 && Math.abs(pos.y - ALTO_PISO) > 0.05);
+    return enEscalera(c.x, c.z, c.p) || (pos.y > 0.05 && Math.abs(pos.y - ALTO_PISO) > 0.05);
   };
 
   function abrazar(a, b, estilo = null) {
@@ -792,8 +931,18 @@ export function crearEscena(contenedor, { lado, catalogo, pisos: pisosIniciales 
       const lugar = casillaParaUsar(e.dato);
       if (lugar && caminarA(p, lugar, () => usar(p, e, lugar))) return;
     }
-    // pasear (a veces al otro piso)
-    const piso = pisos >= 2 && Math.random() < 0.3 ? 1 - casillaDe(m.raiz.position).p : casillaDe(m.raiz.position).p;
+    // mimar a una mascota que ande cerca (en la misma área)
+    if (mascotas.length && r < 0.88) {
+      const aqui = casillaDe(m.raiz.position).p;
+      const cerca = mascotas.filter((q) => casillaDe(q.m.raiz.position).p === aqui && q.estado !== 'caminando');
+      if (cerca.length && Math.random() < 0.5 && mimar(p, azar(cerca), azar(['acariciar', 'acariciar', 'jugar']))) return;
+    }
+    // pasear (a veces al otro piso, o al patio)
+    const aqui = casillaDe(m.raiz.position).p;
+    let piso = aqui;
+    const r2 = Math.random();
+    if (hayPatio && r2 < 0.22) piso = aqui === PATIO ? 0 : PATIO;
+    else if (pisos >= 2 && aqui < PATIO && r2 < 0.45) piso = 1 - aqui;
     const libres = casillasLibres(piso);
     if (libres.length && caminarA(p, azar(libres), null)) return;
     p.espera = 2;
@@ -820,6 +969,11 @@ export function crearEscena(contenedor, { lado, catalogo, pisos: pisosIniciales 
         if (!u) { p.estado = 'pensando'; p.espera = 0.4; m.animar(dt); return; }
         u.hasta -= dt;
         u.cada -= dt;
+        // en el columpio, la persona va con el asiento
+        if (u.meciendo && !m.viajando && u.entrada.obj.mecedor) {
+          u.entrada.obj.mecedor.updateMatrixWorld();
+          m.raiz.position.copy(u.entrada.obj.mecedor.localToWorld(u.entrada.obj.asientoMecedor.clone()));
+        }
         if (u.uso && u.cada <= 0) {
           u.cada = 3 + Math.random() * 2.5;
           if (Math.random() < 0.5) m.decir(u.uso.subir === 'cama' ? '💤' : azar(u.uso.emojis));
@@ -902,22 +1056,30 @@ export function crearEscena(contenedor, { lado, catalogo, pisos: pisosIniciales 
   function queHay(e, { soloPiso = false } = {}) {
     const r = rayoDesde(e);
     const res = {};
+    if (viaje) return res; // mientras viaja la cámara, nada
+    const paredesAqui = activo === PATIO || !cuarto ? [] : cuarto.niveles[activo].paredes;
     if (!soloPiso) {
       const visibles = personajes.filter((p) => p.muneco.raiz.visible).map((p) => p.muneco.raiz);
-      const paredes = cuarto ? cuarto.niveles[activo].paredes : [];
-      const golpes = r.intersectObjects([...visibles, capas[activo], ...paredes], true).filter((g) => !g.object.userData.esContorno && g.object.visible);
+      const peludos = mascotas.filter((q) => q.m.raiz.visible).map((q) => q.m.raiz);
+      const golpes = r.intersectObjects([...visibles, ...peludos, capas[activo], ...paredesAqui], true).filter((g) => !g.object.userData.esContorno && g.object.visible);
       for (const g of golpes) {
-        if (g.object.userData.personaje && !res.personaje && res.mueble == null) res.personaje = g.object.userData.personaje;
-        if (g.object.userData.mueble != null && res.mueble == null && !res.personaje) res.mueble = g.object.userData.mueble;
-        if (g.object.userData.pared && !res.pared) res.pared = { pared: g.object.userData.pared, pos: g.object.userData.pared === 'izq' ? g.point.z : g.point.x, piso: activo };
+        const d = g.object.userData;
+        const nada = !res.personaje && res.mascota == null && res.mueble == null;
+        if (d.personaje && nada) res.personaje = d.personaje;
+        if (d.mascota != null && nada) res.mascota = d.mascota;
+        if (d.mueble != null && nada) res.mueble = d.mueble;
+        if (d.pared && !res.pared) res.pared = { pared: d.pared, pos: d.pared === 'izq' ? g.point.z : g.point.x, piso: activo };
       }
     }
-    const plano = new THREE.Plane(new THREE.Vector3(0, 1, 0), -activo * ALTO_PISO);
+    const plano = new THREE.Plane(new THREE.Vector3(0, 1, 0), -oy(activo));
     const p = new THREE.Vector3();
-    if (r.ray.intersectPlane(plano, p) && p.x >= 0 && p.z >= 0 && p.x < lado && p.z < lado) res.casilla = { p: activo, x: Math.floor(p.x), z: Math.floor(p.z), fx: p.x, fz: p.z };
+    if (r.ray.intersectPlane(plano, p)) {
+      const fx = p.x - ox(activo);
+      if (fx >= 0 && p.z >= 0 && fx < lado && p.z < lado) res.casilla = { p: activo, x: Math.floor(fx), z: Math.floor(p.z), fx, fz: p.z };
+    }
     // Para mover cosas de pared: el punto de la pared más cercano al dedo.
-    if (soloPiso && cuarto) {
-      const golpes = r.intersectObjects(cuarto.niveles[activo].paredes, false);
+    if (soloPiso && paredesAqui.length) {
+      const golpes = r.intersectObjects(paredesAqui, false);
       if (golpes[0]) res.pared = { pared: golpes[0].object.userData.pared, pos: golpes[0].object.userData.pared === 'izq' ? golpes[0].point.z : golpes[0].point.x, piso: activo };
     }
     return res;
@@ -934,7 +1096,7 @@ export function crearEscena(contenedor, { lado, catalogo, pisos: pisosIniciales 
     for (const [x, z] of casillas) {
       const q = new THREE.Mesh(geoMarca, ok ? matOk : matMal);
       q.rotation.x = -Math.PI / 2;
-      q.position.set(x + 0.5, piso * ALTO_PISO + 0.035, z + 0.5);
+      q.position.set(ox(piso) + x + 0.5, oy(piso) + 0.035, z + 0.5);
       marcas.add(q);
     }
   }
@@ -975,6 +1137,7 @@ export function crearEscena(contenedor, { lado, catalogo, pisos: pisosIniciales 
     p.usando = null;
     if (u && u.entrada) {
       if (u.entrada.obj.disco && !personajes.some((x) => x !== p && x.usando?.entrada === u.entrada)) u.entrada.obj.sonando = false;
+      if (u.meciendo) u.entrada.obj.meciendo = false;
       if (u.acostado) u.entrada.obj.durmiendo = Math.max(0, (u.entrada.obj.durmiendo || 1) - 1);
     }
     p.muneco.acostar(null);
@@ -1003,9 +1166,9 @@ export function crearEscena(contenedor, { lado, catalogo, pisos: pisosIniciales 
     if (!lugar) return false;
     const pisoAntes = activo;
     for (const p of personajes) { limpiarUso(p); p.estado = 'salida'; }
-    verPiso(0);
-    if (cuarto) cuarto.grupo.visible = false;
-    capas.forEach((c) => { c.visible = false; });
+    verArea(0, { animar: false });
+    mostrar({ casa: false, nivel1: false, afuera: false });
+    for (const q of mascotas) q.m.raiz.visible = false;
     rejilla.visible = false;
     marcas.clear();
     escena.add(lugar.grupo);
@@ -1089,12 +1252,284 @@ export function crearEscena(contenedor, { lado, catalogo, pisos: pisosIniciales 
     cieloLuz.intensity = luzAntes.cielo;
     cieloLuz.color.setHex(luzAntes.color);
     delete contenedor.dataset.lugar;
-    if (cuarto) cuarto.grupo.visible = true;
-    verPiso(pisoAntes);
+    for (const q of mascotas) {
+      const libres = casillasLibres(0);
+      q.m.raiz.position.copy(centroDe(azar(libres.length ? libres : [{ p: 0, x: 2, z: 2 }])));
+      q.estado = 'pensando';
+      q.espera = 1;
+      q.puntos = null;
+    }
+    ponerHora();
+    verArea(pisoAntes, { animar: false });
     return true;
   }
   // "Volver a casa" antes de que termine.
   function volverACasa() { if (salida) salida.cancelado = true; }
+
+  // ================================================================ las mascotas 🐾
+  const mascotas = [];
+  function ponerMascota(dato, { area = 0 } = {}) {
+    quitarMascota(dato.id);
+    const m = crearMascota(dato.tipo);
+    m.raiz.traverse((o) => { o.userData.mascota = dato.id; });
+    const libres = casillasLibres(existe(area) ? area : 0);
+    m.raiz.position.copy(centroDe(azar(libres.length ? libres : [{ p: 0, x: 3, z: 3 }])));
+    m.raiz.rotation.y = Math.random() * Math.PI * 2;
+    escena.add(m.raiz);
+    const q = { id: dato.id, tipo: dato.tipo, nombre: dato.nombre, m, estado: 'pensando', espera: 0.5 + Math.random() * 2, puntos: null, desde: null, vel: 0, corre: false, hasta: 0 };
+    mascotas.push(q);
+    if (salida) m.raiz.visible = false;
+    return q;
+  }
+  function quitarMascota(id) {
+    const i = mascotas.findIndex((q) => q.id === id);
+    if (i < 0) return;
+    escena.remove(mascotas[i].m.raiz);
+    mascotas[i].m.destruir();
+    mascotas.splice(i, 1);
+  }
+  // ¿Está en camino entre pisos o en la escalera? (no se interrumpe)
+  const enTransito = (q) => { const y = q.m.raiz.position.y; return y > 0.05 && Math.abs(y - ALTO_PISO) > 0.05; };
+  function caminarMascota(q, destino, alLlegar, { corre = false } = {}) {
+    const pos = q.m.raiz.position;
+    let desde = casillaDe(pos);
+    if (!libre(desde.p, desde.x, desde.z)) {
+      const cerca = casillasLibres(desde.p).sort((a, b) => Math.hypot(a.x - desde.x, a.z - desde.z) - Math.hypot(b.x - desde.x, b.z - desde.z));
+      if (!cerca.length) return false;
+      desde = cerca[0];
+    }
+    const camino = desde.p === destino.p && desde.x === destino.x && desde.z === destino.z ? [destino] : buscarCamino(desde, destino);
+    if (!camino) return false;
+    q.puntos = camino.length === 1 ? [{ ...centroDe(destino), p: destino.p }] : puntosDel(camino, pos);
+    q.desde = { x: pos.x, y: pos.y, z: pos.z };
+    q.alLlegar = alLlegar;
+    q.estado = 'caminando';
+    q.corre = corre;
+    q.m.ponerEstado('quieto');
+    return true;
+  }
+  function mirarMascotaA(q, punto) {
+    const v = punto.clone().sub(q.m.raiz.position);
+    if (v.x * v.x + v.z * v.z > 1e-6) q.meta = Math.atan2(v.x, v.z);
+  }
+  function hacerMascota(q, estado, seg, emoji = null) {
+    q.estado = 'haciendo';
+    q.hasta = seg;
+    q.m.ponerEstado(estado);
+    if (emoji) q.m.decir(emoji, 2.4);
+  }
+  function avanzarMascota(q, dt) {
+    const pos = q.m.raiz.position;
+    const meta = q.puntos && q.puntos[0];
+    if (!meta) {
+      q.estado = 'pensando';
+      q.espera = 0.4 + Math.random() * 1.2;
+      q.vel = 0;
+      q.corre = false;
+      const listo = q.alLlegar;
+      q.alLlegar = null;
+      if (listo) listo();
+      q.m.animar(dt);
+      return;
+    }
+    if (meta.teleport) { pos.set(meta.x, meta.y, meta.z); q.desde = meta; q.puntos.shift(); abrirPuertas(); q.m.animar(dt); return; }
+    const escalon = meta.escalera && q.desde && q.desde.escalera;
+    const dx = meta.x - pos.x;
+    const dz = meta.z - pos.z;
+    const dist = Math.hypot(dx, dz);
+    const final = q.puntos.length === 1;
+    const sig = q.puntos[1];
+    if (!final && !meta.escalera && !meta.fijo && sig && !sig.escalera && !sig.fijo && dist < 0.25) { q.desde = meta; q.puntos.shift(); avanzarMascota(q, dt); return; }
+    let rapidez = (q.corre ? 2.5 : 1.15) * (escalon ? 0.8 : 1);
+    if (final) rapidez *= Math.min(1, 0.3 + dist * 2);
+    q.vel = suave(q.vel, rapidez, 7, dt);
+    const paso = Math.min(dist, q.vel * dt);
+    const ux = dist > 1e-5 ? dx / dist : 0;
+    const uz = dist > 1e-5 ? dz / dist : 0;
+    pos.x += ux * paso;
+    pos.z += uz * paso;
+    if (escalon) {
+      const total = Math.abs(meta.z - q.desde.z) || 1;
+      pos.y = q.desde.y + (meta.y - q.desde.y) * Math.min(1, Math.abs(pos.z - q.desde.z) / total);
+    } else pos.y = meta.y;
+    if (paso > 1e-4) q.meta = Math.atan2(ux, uz);
+    if (Math.hypot(meta.x - pos.x, meta.z - pos.z) < (final ? 0.03 : 0.12)) {
+      if (final || meta.escalera || meta.fijo) { pos.x = meta.x; pos.z = meta.z; pos.y = meta.y; }
+      q.desde = meta;
+      q.puntos.shift();
+    }
+    q.m.animar(dt, { avance: paso });
+  }
+  const vecinosLibres = (c) => [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]].map(([dx, dz]) => ({ p: c.p, x: c.x + dx, z: c.z + dz })).filter((n) => libre(n.p, n.x, n.z));
+  function decidirMascota(q) {
+    const aqui = casillaDe(q.m.raiz.position);
+    const noche = horaCR() >= 22 || horaCR() < 6;
+    const r = Math.random();
+    const puestos = [...objetos.values()].filter((e) => e.obj.grupo.parent);
+    // a dormir (de noche casi siempre; junto a su casita si hay)
+    if (r < (noche ? 0.55 : 0.1)) {
+      const casita = puestos.find((e) => e.obj.casita);
+      const lugar = casita && casillaParaUsar(casita.dato);
+      const dormir = () => hacerMascota(q, 'dormido', noche ? entre([25, 50]) : entre([10, 20]), '💤');
+      if (lugar && caminarMascota(q, lugar, () => { mirarMascotaA(q, casita.obj.grupo.position); dormir(); })) return;
+      dormir();
+      return;
+    }
+    // a comer al platito
+    const plato = puestos.find((e) => e.obj.platito);
+    if (plato && r < 0.2) {
+      const [x, z] = casillasDe(plato.dato)[0];
+      if (caminarMascota(q, { p: pisoDe(plato.dato), x, z }, () => hacerMascota(q, 'comiendo', 4.5, '😋'))) return;
+    }
+    // seguir a alguien y sentarse a su lado
+    if (r < 0.5 && personajes.length) {
+      const p = azar(personajes);
+      const al = vecinosLibres(casillaDe(p.muneco.raiz.position));
+      if (al.length && caminarMascota(q, azar(al), () => { mirarMascotaA(q, p.muneco.raiz.position); hacerMascota(q, 'sentado', entre([4, 9]), Math.random() < 0.35 ? azar(['❤️', '💕', '✨']) : null); })) return;
+    }
+    // sentarse un ratito ahí
+    if (r < 0.62) { hacerMascota(q, 'sentado', entre([3, 7])); return; }
+    // pasear (el perrito a veces corretea), a veces a otra área
+    const corre = q.tipo === 'pomerania' && r < 0.74;
+    let area = aqui.p;
+    const r2 = Math.random();
+    if (hayPatio && r2 < 0.2) area = aqui.p === PATIO ? 0 : PATIO;
+    else if (pisos >= 2 && aqui.p < PATIO && r2 < 0.32) area = 1 - aqui.p;
+    const libres = casillasLibres(area);
+    if (libres.length && caminarMascota(q, azar(libres), null, { corre })) return;
+    q.espera = 2;
+  }
+  function pensarMascota(q, dt) {
+    // gira suavecito hacia donde va o mira
+    if (q.meta != null) q.m.raiz.rotation.y += difAngulo(q.m.raiz.rotation.y, q.meta) * Math.min(1, dt * 10);
+    if (q.estado === 'caminando') { avanzarMascota(q, dt); return; }
+    if (q.estado === 'haciendo') {
+      q.hasta -= dt;
+      if (q.hasta <= 0) { q.m.ponerEstado('quieto'); q.estado = 'pensando'; q.espera = 0.6 + Math.random() * 1.5; const f = q.alTerminar; q.alTerminar = null; if (f) f(); }
+      q.m.animar(dt);
+      return;
+    }
+    q.espera -= dt;
+    if (q.espera <= 0) decidirMascota(q);
+    q.m.animar(dt);
+  }
+  // Un personaje va a mimar a una mascota: la acaricia, le da un premio o juega con ella.
+  function mimar(p, q, tipo, { mandado = false } = {}) {
+    if (enTransito(q) || ocupado(p)) return false;
+    const c = casillaDe(q.m.raiz.position);
+    const desde = casillaDe(p.muneco.raiz.position);
+    const al = vecinosLibres(c).sort((a, b) => Math.hypot(a.x - desde.x, a.z - desde.z) - Math.hypot(b.x - desde.x, b.z - desde.z));
+    if (!al.length) return false;
+    // la mascota se queda esperando (y se despierta si dormía)
+    if (q.estado === 'caminando') { q.puntos = []; q.alLlegar = null; }
+    hacerMascota(q, 'sentado', 12, mandado && q.m.estado === 'dormido' ? '✨' : null);
+    const gatito = q.tipo === 'siames';
+    return caminarA(p, al[0], () => {
+      const pq = q.m.raiz.position.clone();
+      mirarA(p, pq);
+      mirarMascotaA(q, p.muneco.raiz.position);
+      const listo = () => { p.muneco.ponerPose('quieto'); p.estado = 'pensando'; p.espera = 2 + Math.random() * 2; };
+      if (tipo === 'jugar') {
+        p.muneco.hacerGesto('aplaudir');
+        p.muneco.decir(gatito ? '🧶' : '🎾', 2);
+        q.m.feliz(4);
+        // corretea un poquito y vuelve contenta
+        const vuelta = vecinosLibres(c).concat(casillasLibres(c.p).filter((n) => Math.hypot(n.x - c.x, n.z - c.z) < 3));
+        const ida = vuelta.length ? azar(vuelta) : null;
+        const volver = () => caminarMascota(q, c, () => { q.m.saltar(0.26); q.m.decir('💕', 2); corazones(pq.clone().add(new THREE.Vector3(0, 0.8, 0)), 4, ['💕', '✨']); hacerMascota(q, 'sentado', 3); });
+        if (!ida || !caminarMascota(q, ida, volver, { corre: true })) { q.m.saltar(0.28); hacerMascota(q, 'sentado', 3, '💕'); }
+        setTimeout(listo, 1800);
+        return;
+      }
+      p.muneco.ponerPose('regar'); // se agacha
+      if (tipo === 'premio') {
+        p.muneco.decir(gatito ? '🐟' : '🦴', 2);
+        setTimeout(() => { hacerMascota(q, 'comiendo', 3.2, '😋'); q.alTerminar = () => { q.m.saltar(0.24); q.m.decir('💕', 1.8); }; }, 700);
+      } else {
+        p.muneco.decir(azar(['🥰', '💕', '😊']), 2);
+        setTimeout(() => { q.m.saltar(0.14); q.m.feliz(3); q.m.decir('❤️', 2); corazones(pq.clone().add(new THREE.Vector3(0, 0.8, 0)), 5, ['💕', '❤️', '✨']); hacerMascota(q, 'sentado', 4); }, 600);
+      }
+      setTimeout(listo, 2600);
+    });
+  }
+
+  // ================================================================ la hora (día, tarde, noche)
+  let ultimaHora = -1e9;
+  const colorDia = { cielo: new THREE.Color(0xfff6ea), suelo: new THREE.Color(0xcfc6f3), sol: new THREE.Color(0xfff0dc) };
+  const colorTarde = { cielo: new THREE.Color(0xffe2cf), suelo: new THREE.Color(0xd9b8e0), sol: new THREE.Color(0xffb98a) };
+  const colorNoche = { cielo: new THREE.Color(0xaab2ff), suelo: new THREE.Color(0x5b5a9a), sol: new THREE.Color(0xc6d0ff) };
+  let nocheK = 0;
+  function ponerHora() {
+    ultimaHora = t0;
+    if (salida) return;
+    const ahora = new Date();
+    const h = horaCR() + ahora.getMinutes() / 60;
+    // 0 de día, 1 de noche (amanece de 5 a 7; atardece de 17:30 a 19)
+    nocheK = h >= 7 && h < 17.5 ? 0 : h >= 19 || h < 5 ? 1 : h >= 17.5 ? (h - 17.5) / 1.5 : 1 - (h - 5) / 2;
+    const tarde = h >= 16.5 && h < 19.5 ? 1 - Math.abs(h - 18) / 1.5 : 0;
+    const base = { cielo: colorDia.cielo.clone().lerp(colorTarde.cielo, tarde), suelo: colorDia.suelo.clone().lerp(colorTarde.suelo, tarde), sol: colorDia.sol.clone().lerp(colorTarde.sol, tarde) };
+    cieloLuz.color.copy(base.cielo.lerp(colorNoche.cielo, nocheK));
+    cieloLuz.groundColor.copy(base.suelo.lerp(colorNoche.suelo, nocheK));
+    sol.color.copy(base.sol.lerp(colorNoche.sol, nocheK));
+    cieloLuz.intensity = 1.35 - 0.5 * nocheK;
+    sol.intensity = 1.7 - 1.05 * nocheK;
+    ponerNoche(nocheK);
+    contenedor.dataset.hora = nocheK > 0.6 ? 'noche' : tarde > 0.3 ? 'tarde' : h >= 5 && h < 7.5 ? 'amanecer' : 'dia';
+  }
+
+  // ---- los bichitos del patio: luciérnagas de noche, mariposas de día
+  const bichos = (() => {
+    const grupo = new THREE.Group();
+    const n = 16;
+    const pos = new Float32Array(n * 3);
+    const semillas = Array.from({ length: n }, () => [Math.random() * lado, 0.4 + Math.random() * 1.6, Math.random() * lado, Math.random() * 10]);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    const luces = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xfff3a0, size: 7, sizeAttenuation: false, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
+    luces.frustumCulled = false;
+    grupo.add(luces);
+    const mariposas = [0xffb3c7, 0xcbb8ff, 0xffd86b].map((color, i) => {
+      const b = new THREE.Group();
+      const ala = new THREE.CircleGeometry(0.11, 10);
+      for (const s of [-1, 1]) {
+        const pivote = new THREE.Group();
+        const m = new THREE.Mesh(ala, new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide }));
+        m.position.x = s * 0.1;
+        m.scale.set(1, 0.75, 1);
+        pivote.add(m);
+        b.add(pivote);
+      }
+      b.add(new THREE.Mesh(new THREE.CapsuleGeometry(0.02, 0.1, 2, 6), new THREE.MeshBasicMaterial({ color: 0x3a2745 })).rotateX(Math.PI / 2));
+      b.userData.fase = i * 2.1;
+      grupo.add(b);
+      return b;
+    });
+    return { grupo, luces, pos, semillas, mariposas };
+  })();
+  function moverBichos() {
+    const { luces, pos, semillas, mariposas } = bichos;
+    luces.material.opacity = nocheK * (0.75 + Math.sin(t0 * 2) * 0.2);
+    if (nocheK > 0.05) {
+      semillas.forEach(([x, y, z, f], i) => {
+        pos[i * 3] = x + Math.sin(t0 * 0.5 + f) * 0.8;
+        pos[i * 3 + 1] = y + Math.sin(t0 * 0.9 + f * 2) * 0.35;
+        pos[i * 3 + 2] = z + Math.cos(t0 * 0.4 + f) * 0.8;
+      });
+      luces.geometry.attributes.position.needsUpdate = true;
+    }
+    mariposas.forEach((b) => {
+      b.visible = nocheK < 0.5;
+      if (!b.visible) return;
+      const f = b.userData.fase;
+      const a = t0 * 0.35 + f;
+      b.position.set(lado / 2 + Math.sin(a) * 2.8, 1.1 + Math.sin(t0 * 1.3 + f) * 0.35, lado / 2 + Math.sin(a * 2) * 2.2);
+      b.rotation.y = Math.atan2(Math.cos(a) * 2.8, Math.cos(a * 2) * 4.4);
+      const aleteo = Math.sin(t0 * 16 + f) * 0.9;
+      b.children[0].rotation.y = aleteo;
+      b.children[1].rotation.y = -aleteo;
+    });
+  }
+  const animCuarto = { get puerta() { return cuarto && cuarto.puerta; } };
 
   // ================================================================ el bucle
   const reloj = new THREE.Timer();
@@ -1106,18 +1541,26 @@ export function crearEscena(contenedor, { lado, catalogo, pisos: pisosIniciales 
     reloj.update(ahora);
     const dt = Math.min(0.05, reloj.getDelta());
     t0 += dt;
+    avanzarViaje(dt);
     if (salida) {
       for (const p of personajes) moverEnSalida(p, dt);
       salida.lugar.animar(t0, dt);
     } else {
       for (const p of personajes) {
         pensar(p, dt);
-        // los de arriba no se ven cuando se mira el primer piso
-        p.muneco.raiz.visible = activo >= 1 || p.muneco.raiz.position.y < ALTO_PISO * 0.6;
+        // solo se ven los que están en lo que se está mirando
+        p.muneco.raiz.visible = areaVisible(casillaDe(p.muneco.raiz.position).p);
       }
+      for (const q of mascotas) {
+        pensarMascota(q, dt);
+        q.m.raiz.visible = areaVisible(casillaDe(q.m.raiz.position).p);
+      }
+      if (t0 - ultimaHora > 60) ponerHora();
+      if (patio && patio.grupo.visible) { animarMueble(patio, t0); moverBichos(dt); }
+      if (cuarto && cuarto.puerta) animarMueble(animCuarto, t0);
     }
     for (const e of objetos.values()) {
-      if (!e.obj.grupo.parent) continue;
+      if (!e.obj.grupo.parent || !e.obj.grupo.parent.visible) continue;
       if (e.obj.perritoNube && e.obj.volarDesde == null && Math.random() < dt / 45) e.obj.volarDesde = t0;
       animarMueble(e.obj, t0);
     }
@@ -1128,12 +1571,17 @@ export function crearEscena(contenedor, { lado, catalogo, pisos: pisosIniciales 
       if (p.muneco.raiz.visible) corazones(p.muneco.raiz.position.clone().add(new THREE.Vector3(0, 2, 0)), 3, ['✨', '💛']);
     }
     moverParticulas(dt);
+    // el 2º piso llegando (o yéndose): los de arriba van con él
+    const arriba = alzado ? [...personajes.map((p) => p.muneco.raiz), ...mascotas.map((q) => q.m.raiz)].filter((r) => pisoDePos(r.position) === 1) : [];
+    for (const r of arriba) r.position.y += alzado;
     renderer.render(escena, camara);
+    for (const r of arriba) r.position.y -= alzado;
     if (alCuadro) alCuadro();
   }
   renderer.setAnimationLoop(cuadro);
   const alOcultar = () => { renderer.setAnimationLoop(document.hidden ? null : cuadro); };
   document.addEventListener('visibilitychange', alOcultar);
+  ponerHora();
   ajustar();
 
   // ================================================================ fotitos (tienda)
@@ -1148,7 +1596,8 @@ export function crearEscena(contenedor, { lado, catalogo, pisos: pisosIniciales 
     const luz = new THREE.DirectionalLight(0xfff0dc, 1.6);
     luz.position.set(4, 8, 6);
     mini.add(luz);
-    const { grupo } = construir(tipo, 7);
+    // (las mascotas: 'mascota:siames', 'mascota:pomerania')
+    const grupo = tipo.startsWith('mascota:') ? crearMascota(tipo.slice(8)).raiz : construir(tipo, 7).grupo;
     const esPared = tipos.get(tipo)?.cat === 'pared';
     mini.add(grupo);
     const caja = new THREE.Box3().setFromObject(grupo);
@@ -1192,9 +1641,40 @@ export function crearEscena(contenedor, { lado, catalogo, pisos: pisosIniciales 
   }
   const api = {
     ponerCuarto,
-    verPiso,
+    verPiso: verArea,
+    verArea,
     get piso() { return activo; },
     get pisos() { return pisos; },
+    get tienePatio() { return hayPatio; },
+    get viajando() { return Boolean(viaje); },
+    // ---- las mascotas
+    ponerMascota,
+    quitarMascota,
+    nombrarMascota(id, nombre) { const q = mascotas.find((x) => x.id === id); if (q) q.nombre = nombre; },
+    // tu personaje va a mimarla: 'acariciar' | 'premio' | 'jugar'
+    mimarMascota(idPersonaje, idMascota, tipo) {
+      const p = personaje(idPersonaje);
+      const q = mascotas.find((x) => x.id === idMascota);
+      if (!p || !q || salida) return false;
+      const ir = () => { if (!mimar(p, q, tipo, { mandado: true })) p.muneco.decir('🤔', 1.4); };
+      if (p.usando) soltar(p, { despues: ir }); else ir();
+      return true;
+    },
+    tocarMascota(id) {
+      const q = mascotas.find((x) => x.id === id);
+      if (!q) return null;
+      const dormia = q.m.estado === 'dormido';
+      if (q.estado === 'haciendo' && dormia) { q.estado = 'pensando'; q.espera = 1.5; q.m.ponerEstado('quieto'); }
+      q.m.saltar(0.18);
+      q.m.decir(dormia ? '✨' : azar(['❤️', '💕', '✨']), 1.8);
+      return { nombre: q.nombre, tipo: q.tipo, dormia };
+    },
+    // en qué área está alguien (para ir a verlo)
+    areaDe(id) {
+      const x = personaje(id) || mascotas.find((q) => q.id === id);
+      const r = x && (x.muneco ? x.muneco.raiz : x.m.raiz);
+      return r ? pisoDePos(r.position) : null;
+    },
     ponerMueble,
     quitarMueble,
     moverMueble,
@@ -1275,6 +1755,7 @@ export function crearEscena(contenedor, { lado, catalogo, pisos: pisosIniciales 
     alCuadro: (f) => { alCuadro = f; },
     casillasDe,
     foto,
+    fotoMascota: (tipo) => foto(`mascota:${tipo}`),
     lienzo: renderer.domElement,
     destruir() {
       corriendo = false;
@@ -1282,6 +1763,7 @@ export function crearEscena(contenedor, { lado, catalogo, pisos: pisosIniciales 
       document.removeEventListener('visibilitychange', alOcultar);
       observador.disconnect();
       for (const p of personajes) p.muneco.destruir();
+      for (const q of mascotas) q.m.destruir();
       renderer.dispose();
       renderer.domElement.remove();
     },

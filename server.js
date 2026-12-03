@@ -854,14 +854,15 @@ app.get('/api/reto/imagen/:semana/:clave', async (req, res) => {
 
 // ---------------------------------------------------------------- la casa
 const tieneEl = (muebles, id) => CASA.muebleDe(id)?.precio === 0 || muebles.some((m) => m.tipo === id);
-// Cuántos pisos tiene la casa: 2 si compraron el segundo piso.
+// Cuántos pisos tiene la casa: 2 si compraron el segundo piso. Y si tienen patio.
 const pisosDe = (muebles) => (muebles.some((m) => m.tipo === 'segundo_piso') ? 2 : 1);
+const patioDe = (muebles) => muebles.some((m) => m.tipo === 'patio');
 
 app.get('/api/casa', async (req, res) => {
   await base.sincronizarMonedas({ dibujo: G.dibujo, pareja: G.pareja });
-  const [monedas, movimientos, muebles, ajustes, avatares, terminaron, pospuestos] = await Promise.all([
+  const [monedas, movimientos, muebles, ajustes, avatares, terminaron, pospuestos, mascotas] = await Promise.all([
     base.saldo(), base.movimientos(15), base.muebles(), base.ajustesCasa(), base.versionesDeAvatares(),
-    base.terminaronEl(req.hoy), base.pospuestosEntre(req.hoy, req.hoy),
+    base.terminaronEl(req.hoy), base.pospuestosEntre(req.hoy, req.hoy), base.mascotas(),
   ]);
   res.set('Cache-Control', 'no-store');
   res.json({
@@ -875,6 +876,11 @@ app.get('/api/casa', async (req, res) => {
     ajustes: { pintura: ajustes.pintura || CASA.POR_DEFECTO.pintura, piso: ajustes.piso || CASA.POR_DEFECTO.piso },
     pisos: pisosDe(muebles),
     escalera: CASA.ESCALERA,
+    patio: patioDe(muebles),
+    puerta: CASA.PUERTA,
+    mascotas,
+    tiposMascota: CASA.MASCOTAS,
+    nombreMax: CASA.NOMBRE_MAX,
     avatares: Object.fromEntries(IDS.map((q) => [q, avatares[q] || null])),
     // Cómo anda cada quien hoy (los personajes lo muestran).
     animo: Object.fromEntries(IDS.map((q) => [q, {
@@ -898,6 +904,8 @@ async function vidaDe(fecha) {
     salidas: VIDA.SALIDAS.map((s) => ({ ...s, hoy: hechas.has(`lugar:${fecha}:${s.id}`) })),
     salidaHoy: hechas.has(`salida:${fecha}`),
     eventoHoy: hechas.has(`evento:${fecha}`),
+    // las mascotas que ya cuidaron hoy (sus ids)
+    mascotasHoy: [...hechas].filter((k) => k.startsWith(`mascota:${fecha}:`)).map((k) => Number(k.split(':').pop())),
     premios: VIDA.PREMIOS,
   };
 }
@@ -921,6 +929,11 @@ app.post('/api/casa/vida', async (req, res) => {
     monedas.push({ clave: `vida:salida:${fecha}`, quien: req.yo, cantidad: P.salida.monedas, motivo: 'salida' });
   } else if (tipo === 'evento') {
     carino.push({ clave: `evento:${fecha}`, fecha, puntos: P.evento.carino, motivo: 'evento' });
+  } else if (tipo === 'mascota') {
+    const mascota = (await base.mascotas()).find((m) => m.id === Number(id));
+    if (!mascota) return res.status(400).json({ error: 'mascota_invalida' });
+    carino.push({ clave: `mascota:${fecha}:${mascota.id}`, fecha, puntos: P.mascota.carino, motivo: 'mascota' });
+    monedas.push({ clave: `vida:mascota:${fecha}:${mascota.id}`, quien: req.yo, cantidad: P.mascota.monedas, motivo: 'mascota' });
   } else {
     return res.status(400).json({ error: 'tipo_invalido' });
   }
@@ -939,11 +952,14 @@ app.post('/api/casa/comprar', async (req, res) => {
   const id = await base.comprar({ tipo: m.id, precio: m.precio, quien: req.yo });
   if (id == null) return res.status(402).json({ error: 'sin_monedas', monedas: await base.saldo() });
   if (m.cat === 'pintura' || m.cat === 'piso') await base.guardarAjuste(m.cat, m.id); // la pintura o el piso se estrenan de una
-  // El segundo piso trae su escalera: lo que estaba donde va la escalera se guarda.
-  const guardados = m.id === 'segundo_piso' ? CASA.tapanLaEscalera(antes).map((x) => x.id) : [];
+  // El segundo piso trae su escalera y el patio su puerta: lo que estaba ahí se guarda.
+  const tapan = { segundo_piso: CASA.tapanLaEscalera, patio: CASA.tapanLaPuerta }[m.id];
+  const guardados = tapan ? tapan(antes).map((x) => x.id) : [];
   for (const g of guardados) await base.moverMueble({ id: g, x: null, z: null, rot: 0, pared: null, piso: 0 });
-  if (guardados.length) {
-    await avisarA(parejaDe(req.yo), `${NOMBRES[req.yo]} compró el segundo piso 🏠`, 'Algunos muebles se guardaron para hacerle lugar a la escalera.', { tag: 'casa' });
+  if (m.id === 'segundo_piso' || m.id === 'patio') {
+    const que = m.id === 'patio' ? 'el patio 🌳' : 'el segundo piso 🏠';
+    const lugar = m.id === 'patio' ? 'la puerta' : 'la escalera';
+    await avisarA(parejaDe(req.yo), `${NOMBRES[req.yo]} compró ${que}`, guardados.length ? `Algunos muebles se guardaron para hacerle lugar a ${lugar}.` : 'Entra a la casa para verlo.', { tag: 'casa' });
   }
   return res.json({ ok: true, id, monedas: await base.saldo(), guardados });
 });
@@ -958,7 +974,7 @@ app.post('/api/casa/poner', async (req, res) => {
   const nuevo = tipo && tipo.cat === 'pared'
     ? { id, tipo: mueble.tipo, x, z: 0, rot: 0, pared, piso: piso || 0 }
     : { id, tipo: mueble.tipo, x, z, rot: rot || 0, pared: null, piso: piso || 0 };
-  const error = CASA.revisarLugar(nuevo, muebles, { pisos: pisosDe(muebles) });
+  const error = CASA.revisarLugar(nuevo, muebles, { pisos: pisosDe(muebles), patio: patioDe(muebles) });
   if (error) return res.status(error === 'lugar_ocupado' ? 409 : 400).json({ error });
   await base.moverMueble(nuevo);
   return res.json({ ok: true });
@@ -977,6 +993,26 @@ app.post('/api/casa/vender', async (req, res) => {
   if (!mueble || !tipo || CASA.esDelCuarto(tipo)) return res.status(404).json({ error: 'no_existe' });
   await base.vender({ id: mueble.id, reembolso: Math.floor(tipo.precio / 2), quien: req.yo });
   return res.json({ ok: true, monedas: await base.saldo() });
+});
+
+// ---- las mascotas 🐾: { tipo, nombre } para adoptar; { id, nombre } para cambiarle el nombre
+app.post('/api/casa/adoptar', async (req, res) => {
+  const tipo = CASA.mascotaDe(req.body?.tipo);
+  const nombre = CASA.limpiarNombre(req.body?.nombre);
+  if (!tipo) return res.status(400).json({ error: 'mascota_invalida' });
+  if (!nombre) return res.status(400).json({ error: 'nombre_invalido' });
+  const r = await base.adoptar({ tipo: tipo.id, nombre, precio: tipo.precio, quien: req.yo });
+  if (r.error === 'sin_monedas') return res.status(402).json({ error: 'sin_monedas', monedas: await base.saldo() });
+  if (r.error) return res.status(409).json({ error: r.error });
+  await avisarA(parejaDe(req.yo), `${NOMBRES[req.yo]} adoptó a ${nombre} 🐾`, `Un ${tipo.nombre.toLowerCase()} ya vive en la casa. ¡Entra a conocerlo!`, { tag: 'casa' });
+  return res.json({ ok: true, mascota: { id: r.id, tipo: tipo.id, nombre, quien: req.yo }, monedas: await base.saldo() });
+});
+
+app.post('/api/casa/mascota', async (req, res) => {
+  const nombre = CASA.limpiarNombre(req.body?.nombre);
+  if (!nombre) return res.status(400).json({ error: 'nombre_invalido' });
+  if (!await base.nombrarMascota(Number(req.body?.id), nombre)) return res.status(404).json({ error: 'no_existe' });
+  return res.json({ ok: true, nombre });
 });
 
 // Elegir la pintura o el piso (de los que ya tienen).

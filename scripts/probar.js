@@ -684,6 +684,24 @@ function servidorAparte(env) {
     assert.equal((await poner({ id: puf.datos.id, x: 3, z: 3, rot: 0, piso: 2 })).estado, 400);
     casa = (await pedir('GET', '/api/casa', { cookie: B.cookie })).datos;
     assert.deepEqual([casa.pisos, casa.muebles.find((m) => m.id === puf.datos.id).piso, casa.tiene.includes('segundo_piso')], [2, 1, true]); paso('arriba y abajo cada piso tiene sus muebles (sin encimarse entre pisos)');
+    // El patio 🌳: el "piso" 2, con su puerta en la casilla (7, 0) de la pared derecha
+    await base.sumarMonedas([{ clave: 'prueba:patio', quien: null, cantidad: 700, motivo: 'prueba' }]);
+    const matita = await comprar(A.cookie, 'matita');
+    const relojPared = await comprar(A.cookie, 'reloj');
+    assert.equal((await poner({ id: matita.datos.id, x: 7, z: 0, rot: 0 })).estado, 200);
+    assert.equal((await poner({ id: relojPared.datos.id, x: 7, pared: 'der' })).estado, 200);
+    const banca = await comprar(A.cookie, 'banca');
+    assert.equal((await poner({ id: banca.datos.id, x: 2, z: 2, rot: 0, piso: 2 })).estado, 400); paso('sin patio no se puede poner nada afuera');
+    const patio = await comprar(B.cookie, 'patio');
+    assert.deepEqual([patio.estado, patio.datos.guardados.sort()], [200, [matita.datos.id, relojPared.datos.id].sort()]); paso('al comprar el patio, lo que tapaba la puerta (en el piso y en la pared) se guarda');
+    assert.equal((await poner({ id: banca.datos.id, x: 2, z: 2, rot: 0, piso: 2 })).estado, 200);
+    assert.equal((await poner({ id: matita.datos.id, x: 7, z: 0, rot: 0, piso: 2 })).estado, 409);
+    assert.equal((await poner({ id: matita.datos.id, x: 7, z: 0, rot: 0, piso: 0 })).estado, 409);
+    assert.equal((await poner({ id: relojPared.datos.id, x: 7, pared: 'der', piso: 0 })).estado, 409);
+    assert.equal((await poner({ id: relojPared.datos.id, x: 2, pared: 'izq', piso: 2 })).estado, 400);
+    assert.equal((await poner({ id: matita.datos.id, x: 0, z: 4, rot: 0, piso: 2 })).estado, 200); paso('en el patio se ponen cosas (menos en la puerta, y nada colgado: no hay paredes; la escalera no cuenta afuera)');
+    casa = (await pedir('GET', '/api/casa', { cookie: A.cookie })).datos;
+    assert.deepEqual([casa.patio, casa.muebles.find((m) => m.id === banca.datos.id).piso, casa.puerta, casa.tiene.includes('patio')], [true, 2, { x: 7, z: 0 }, true]); paso('la casa sabe que tiene patio y qué hay afuera');
 
     console.log('Personajes');
     const personaje = async (w, h, formato = 'png') => `data:image/${formato};base64,${(await sharp({ create: { width: w, height: h, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
@@ -926,6 +944,31 @@ function servidorAparte(env) {
     const sube = await pedir('POST', '/api/casa/vida', { cookie: B.cookie, cuerpo: { tipo: 'deseo', quien: 'uno', id: casaVida.vida.deseos.uno.id } });
     assert.deepEqual([sube.datos.subioDeNivel, sube.datos.vida.nivel.nombre], [true, 'Amigos cercanos']); paso('al juntar 10 de cariño suben de nivel: «Amigos cercanos»');
     assert.equal((await pedir('GET', '/api/yo', { cookie: A.cookie })).datos.galaxia.para, 'dos'); paso('la app sabe de quién es el rincón de las estrellas (para el botón de Hoy)');
+
+    console.log('Mascotas 🐾');
+    const adoptar = (cookie, tipo, nombre) => pedir('POST', '/api/casa/adoptar', { cookie, cuerpo: { tipo, nombre } });
+    assert.equal((await adoptar(A.cookie, 'dragon', 'Fuego')).estado, 400);
+    assert.equal((await adoptar(A.cookie, 'siames', '   ')).estado, 400);
+    assert.equal((await adoptar(A.cookie, 'siames', 'x'.repeat(21))).estado, 400);
+    await base.sumarMonedas([{ clave: 'prueba:mascotas', quien: null, cantidad: 200, motivo: 'prueba' }]);
+    const saldoMascota = await base.saldo();
+    intentos.length = 0;
+    const mochi = await adoptar(A.cookie, 'siames', '  Mochi  ');
+    assert.deepEqual([mochi.estado, mochi.datos.mascota.nombre, mochi.datos.monedas], [200, 'Mochi', saldoMascota - 150]);
+    assert.ok(intentos.some((i) => i.titulo === `${gabri} adoptó a Mochi 🐾`));
+    assert.equal((await adoptar(B.cookie, 'siames', 'Otro')).estado, 409); paso('se adopta un gatito siamés (con nombre, 150 🪙), se le avisa a la pareja y no se repite');
+    await base.sumarMonedas([{ clave: 'prueba:sin-plata', quien: null, cantidad: 10 - await base.saldo(), motivo: 'prueba' }]);
+    assert.equal((await adoptar(B.cookie, 'pomerania', 'Canela')).estado, 402); paso('si no alcanza, el pomerania se queda esperando');
+    const idMochi = mochi.datos.mascota.id;
+    assert.equal((await pedir('POST', '/api/casa/mascota', { cookie: B.cookie, cuerpo: { id: idMochi, nombre: 'Mochito' } })).estado, 200);
+    assert.equal((await pedir('POST', '/api/casa/mascota', { cookie: B.cookie, cuerpo: { id: 999, nombre: 'Nadie' } })).estado, 404);
+    const cuidar = (cookie, id) => pedir('POST', '/api/casa/vida', { cookie, cuerpo: { tipo: 'mascota', id } });
+    assert.equal((await cuidar(B.cookie, 999)).estado, 400);
+    const cuidado = await cuidar(B.cookie, idMochi);
+    assert.deepEqual([cuidado.datos.ganado, cuidado.datos.vida.mascotasHoy], [{ carino: 1, monedas: 3 }, [idMochi]]);
+    assert.deepEqual((await cuidar(A.cookie, idMochi)).datos.ganado, { carino: 0, monedas: 0 }); paso('cuidar a la mascota da cariño y monedas, una vez al día');
+    casa = (await pedir('GET', '/api/casa', { cookie: A.cookie })).datos;
+    assert.deepEqual([casa.mascotas.map((m) => [m.tipo, m.nombre]), casa.tiposMascota.map((t) => t.id)], [[['siames', 'Mochito']], ['siames', 'pomerania']]); paso('se le puede cambiar el nombre, y la casa sabe qué mascotas hay');
 
     console.log('Novedades');
     assert.equal((await pedir('GET', '/api/yo', { cookie: A.cookie })).datos.novedades, null);

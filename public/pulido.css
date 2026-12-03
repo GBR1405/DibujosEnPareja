@@ -1001,3 +1001,228 @@ body.modo-dibujo .pres-pestana { top: calc(var(--arriba) + 70px); opacity: .85; 
 .casa-cabecera .cabecera-grande { white-space: nowrap; }
 .casa-chips { margin-left: auto; }
 .carino-texto strong { white-space: nowrap; }
+
+/* ================================================================ la casa: cabe entera, sin scroll */
+.pantalla.casa {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 560px;
+  padding-bottom: calc(108px + var(--abajo));
+  overflow: hidden;
+}
+.casa-cabecera {
+  display: grid;
+  flex: none;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "titulo monedas" "carino edicion";
+  align-items: center;
+  gap: 8px 10px;
+  margin-bottom: .5rem;
+}
+.casa-titulo { grid-area: titulo; min-width: 0; }
+.casa-titulo .cabecera-grande { font-size: clamp(1.55rem, 7.2vw, 2rem); white-space: nowrap; }
+.casa-titulo .casa-afinando { margin: .1rem 0 0; font-size: .7rem; text-align: left; opacity: .7; }
+.casa-cabecera .monedas-chip { grid-area: monedas; justify-self: end; }
+.casa-cabecera .carino-chip { grid-area: carino; justify-self: start; }
+
+/* el interruptor del modo edición (abajo de las monedas) */
+.modo-edicion {
+  grid-area: edicion;
+  justify-self: end;
+  display: inline-flex;
+  align-items: center;
+  gap: .42em;
+  padding: .4em .45em .4em .75em;
+  border: 1.5px solid rgba(255, 255, 255, .95);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .75);
+  background-image: var(--brillo-arriba);
+  box-shadow: var(--sombra-chica);
+  font-size: .82rem;
+  font-weight: 600;
+  color: var(--tinta);
+  white-space: nowrap;
+  transition: background-color .25s ease, transform .35s var(--resorte);
+}
+.modo-edicion .icono { width: 1.05em; height: 1.05em; }
+.modo-edicion-perilla { position: relative; flex: none; width: 34px; height: 20px; border-radius: 999px; background: rgba(58, 39, 69, .16); transition: background .25s ease; }
+.modo-edicion-perilla::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(58, 39, 69, .35);
+  transition: transform .4s var(--resorte);
+}
+.modo-edicion.activo { background-color: #fff1b8; }
+.modo-edicion.activo .modo-edicion-perilla { background: var(--fresa); }
+.modo-edicion.activo .modo-edicion-perilla::after { transform: translateX(14px); }
+.modo-edicion:active { transform: scale(.94); }
+.modo-edicion:disabled { opacity: .5; }
+
+/* la escena ocupa todo lo que sobra */
+.pantalla.casa .casa-escena { flex: 1 1 auto; height: auto; min-height: 240px; }
+.casa-escena.editando::after {
+  content: "";
+  position: absolute;
+  inset: 4% 2% 6%;
+  z-index: -1;
+  border: 2px dashed rgba(255, 111, 145, .35);
+  border-radius: 36px;
+  pointer-events: none;
+}
+
+/* el selector de áreas (2º piso, 1er piso, patio) */
+.casa-piso.es-patio { background-color: #e3f7da; }
+.casa-piso.es-patio.activo { background: #a6e396; }
+
+/* los deseos de hoy: un botoncito encima de la casa */
+.casa-deseos {
+  position: absolute;
+  top: 10px;
+  right: 22px;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 50px;
+  height: 50px;
+  border: 1.5px solid rgba(255, 255, 255, .95);
+  border-radius: 18px;
+  background: rgba(255, 255, 255, .86);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  box-shadow: var(--sombra-chica);
+  transition: transform .35s var(--resorte);
+}
+.casa-deseos[hidden] { display: none; }
+.casa-deseos-ic { font-size: 1.45rem; line-height: 1; }
+.casa-deseos-n {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--fresa);
+  box-shadow: 0 0 0 2px #fff;
+  color: #fff;
+  font-size: .72rem;
+  font-weight: 700;
+  line-height: 20px;
+  text-align: center;
+}
+.casa-deseos-n.listo { background: #9fe3c9; color: var(--tinta); }
+.casa-deseos.pendiente .casa-deseos-ic { animation: deseo-flota 2.4s ease-in-out infinite; }
+@keyframes deseo-flota { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+.casa-deseos:active { transform: scale(.9); }
+
+/* lo que pasa solito, arriba (sin taparle los botones) */
+.pantalla.casa .vida-evento { max-width: calc(100% - 190px); white-space: normal; border-radius: 18px; line-height: 1.25; }
+
+/* el letrerito de abajo: consejos, lo que hay que hacer y la narración de las salidas */
+.pantalla.casa .casa-ayuda {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  z-index: 5;
+  width: max-content;
+  max-width: calc(100% - 48px);
+  min-height: 0;
+  margin: 0;
+  padding: .5em 1em .45em;
+  border: 1.5px solid rgba(255, 255, 255, .95);
+  border-radius: 18px;
+  background: rgba(255, 255, 255, .9);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 12px 26px -12px rgba(92, 64, 140, .55);
+  font-size: .84rem;
+  line-height: 1.3;
+  color: var(--tinta);
+  text-align: center;
+  text-wrap: balance;
+  opacity: 0;
+  transform: translate(-50%, 12px) scale(.96);
+  transition: opacity .3s ease, transform .45s var(--resorte);
+  pointer-events: none;
+  animation: none;
+}
+.pantalla.casa .casa-ayuda.visible { opacity: 1; transform: translate(-50%, 0) scale(1); }
+.pantalla.casa .casa-ayuda.narra { font-size: .95rem; font-weight: 600; }
+
+/* la barrita de abajo */
+.pantalla.casa .casa-barra { display: grid; flex: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; margin-top: .5rem; }
+.casa-barra[hidden] { display: none; }
+.casa-accion {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-height: 58px;
+  padding: 7px 4px 6px;
+  border: 1.5px solid rgba(255, 255, 255, .95);
+  border-radius: 20px;
+  background: #fff;
+  background-image: var(--brillo-arriba);
+  box-shadow: var(--sombra-chica);
+  font-size: .78rem;
+  font-weight: 600;
+  line-height: 1.1;
+  color: var(--tinta);
+  transition: transform .35s var(--resorte);
+}
+.casa-accion-ic { font-size: 1.3rem; line-height: 1; }
+.casa-accion .icono { width: 1.5rem; height: 1.5rem; }
+.casa-accion.fresa { background-color: #ffd9e3; }
+.casa-accion.sol { background-color: #ffeaa8; }
+.casa-accion.menta { background-color: #c9f2e2; }
+.casa-accion.ancha { grid-column: 1 / -1; flex-direction: row; gap: .5em; font-size: .95rem; }
+.casa-accion:active { transform: scale(.93); }
+
+/* la tienda (un modal) */
+.hoja-tienda-casa { max-width: 640px; }
+.tienda-saldo { margin: -.25rem 0 .55rem; font-weight: 600; text-align: center; color: var(--tinta-2); }
+.tienda-nota { margin: .2rem 0 .5rem; font-size: .82rem; font-weight: 600; color: var(--tinta-2); }
+.hoja-tienda-casa .tienda-pestanas { margin-bottom: .3rem; }
+.hoja-tienda-casa .decorar-cats { margin: .2rem 0 .4rem; }
+.hoja-tienda-casa .tienda-rejilla { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); }
+.mascota-item { gap: 4px; padding-bottom: 10px; }
+.mascota-tipo { font-size: .72rem; font-weight: 600; color: var(--tinta-2); }
+.mascota-item .boton { margin-top: 4px; white-space: nowrap; }
+.hoja-nombre .campo { width: 100%; font-size: 1.15rem; text-align: center; }
+
+/* el menú de una mascota lleva su nombre arriba */
+.vida-menu-titulo {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  padding: .22em .85em .18em;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: var(--sombra-chica);
+  font-family: var(--display);
+  font-size: .85rem;
+  white-space: nowrap;
+  transform: translate(-50%, -70%);
+}
+
+/* el cielo de atrás según la hora (y en el patio) */
+.casa-escena[data-area="patio"]:not([data-lugar])::before { opacity: 1; background: radial-gradient(circle at 82% 16%, #fff6c9 0 7%, transparent 8%), linear-gradient(180deg, #b6e2ff, #eaf7ff 72%); }
+.casa-escena[data-hora="amanecer"]:not([data-lugar])::before { opacity: .9; background: linear-gradient(180deg, #ffd9ea, #fff4e2 72%); }
+.casa-escena[data-hora="tarde"]:not([data-lugar])::before { opacity: 1; background: radial-gradient(circle at 80% 70%, #ffe6a3 0 6%, transparent 7%), linear-gradient(180deg, #ffc5ad, #ffe7f1 72%); }
+.casa-escena[data-hora="noche"]:not([data-lugar])::before {
+  opacity: 1;
+  background:
+    radial-gradient(1.5px 1.5px at 18% 22%, #fff, transparent), radial-gradient(1px 1px at 72% 30%, #fff, transparent),
+    radial-gradient(1.5px 1.5px at 46% 12%, #fff, transparent), radial-gradient(1px 1px at 86% 52%, #fff, transparent),
+    radial-gradient(1.2px 1.2px at 30% 48%, #fff, transparent), radial-gradient(circle at 80% 16%, #fff3c4 0 4.5%, transparent 5.5%),
+    linear-gradient(180deg, #232563, #4b4596 75%);
+}

@@ -31,6 +31,32 @@ export function mat(color, extra = {}) {
 }
 const brillo = (color, intensidad = 1) => new THREE.MeshBasicMaterial({ color, toneMapped: false, ...(intensidad < 1 ? { transparent: true, opacity: intensidad } : {}) });
 
+// Qué tan de noche es (0 = de día, 1 = de noche): la escena lo pone según la hora, y los
+// farolitos y las ventanas del patio se prenden.
+let noche = 0;
+export function ponerNoche(k) { noche = k; }
+
+// Un halo de luz (un brillito redondo que se suma a lo de atrás).
+let texturaHalo = null;
+function halo(color, tam) {
+  if (!texturaHalo) {
+    const c = document.createElement('canvas');
+    c.width = 64;
+    c.height = 64;
+    const x = c.getContext('2d');
+    const g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+    g.addColorStop(0, 'rgba(255,255,255,1)');
+    g.addColorStop(0.35, 'rgba(255,255,255,.45)');
+    g.addColorStop(1, 'rgba(255,255,255,0)');
+    x.fillStyle = g;
+    x.fillRect(0, 0, 64, 64);
+    texturaHalo = new THREE.CanvasTexture(c);
+  }
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: texturaHalo, color, transparent: true, opacity: 0.2, depthWrite: false, blending: THREE.AdditiveBlending }));
+  s.scale.setScalar(tam);
+  return s;
+}
+
 let materialContorno = null;
 function contorno() {
   if (!materialContorno) {
@@ -518,6 +544,159 @@ const CONSTRUCTORES = {
     return { grupo: g };
   },
 
+  // ---- jardín 🌳
+  // Banca de parque: tablitas de madera y patas de hierro (caben dos).
+  banca() {
+    const g = new THREE.Group();
+    const hierro = 0x4b4458;
+    for (const x of [-0.8, 0.8]) {
+      g.add(P(G.caja(0.08, 0.44, 0.46, 0.03), hierro, { x, y: 0.22, z: 0.02 }));
+      g.add(P(G.caja(0.08, 0.5, 0.08, 0.03), hierro, { x, y: 0.66, z: -0.2 }));
+      g.add(P(G.caja(0.1, 0.06, 0.44, 0.02), hierro, { x, y: 0.64, z: 0.02 }));
+    }
+    for (const z of [-0.13, 0.03, 0.19]) g.add(P(G.caja(1.8, 0.06, 0.14, 0.02), C.madera, { y: 0.46, z }));
+    for (const y of [0.64, 0.84]) g.add(P(G.caja(1.8, 0.12, 0.05, 0.02), C.maderaClara, { y, z: -0.22 }));
+    return { grupo: g, asientos: [[-0.42, 0.5, 0.04], [0.42, 0.5, 0.04]] };
+  },
+  // Columpio de madera: cuando alguien se sienta, se mece de verdad (y la persona con él).
+  columpio() {
+    const g = new THREE.Group();
+    for (const x of [-0.88, 0.88]) {
+      for (const s of [-1, 1]) g.add(P(G.cubo(0.08, 1.98, 0.08), C.madera, { x, y: 0.97, z: s * 0.15, rx: -s * 0.155 }));
+    }
+    g.add(P(G.cil(0.05, 0.05, 1.92, 10), C.maderaOscura, { y: 1.95, rz: Math.PI / 2 }));
+    const mecedor = new THREE.Group();
+    mecedor.position.y = 1.93;
+    for (const x of [-0.32, 0.32]) mecedor.add(P(G.cil(0.014, 0.014, 1.4, 6), C.crema, { x, y: -0.7, sinContorno: true }));
+    mecedor.add(P(G.caja(0.82, 0.07, 0.36, 0.03), C.fresa, { y: -1.42 }));
+    for (const x of [-0.42, 0.42]) g.add(P(G.esf(0.1, 1, 0.5, 1), C.verde, { x: x * 2.3, y: 0.04, z: 0.1 }));
+    g.add(mecedor);
+    return { grupo: g, asientos: [[0, 0.55, 0]], mecedor, asientoMecedor: new THREE.Vector3(0, -1.38, 0), amplitud: 0.06 };
+  },
+  // Fuente de piedra con chorritos (y ondas en el agua).
+  fuente() {
+    const g = new THREE.Group();
+    const piedra = 0xe6e0f0;
+    g.add(P(G.cil(0.86, 0.92, 0.38, 28), piedra, { y: 0.19 }));
+    g.add(P(G.cil(0.73, 0.73, 0.04, 28), 0x8fd3ff, { y: 0.36, sinContorno: true }));
+    g.add(P(G.cil(0.11, 0.15, 0.72, 14), piedra, { y: 0.6 }));
+    g.add(P(G.cil(0.34, 0.2, 0.14, 22), piedra, { y: 1.0 }));
+    g.add(P(G.cil(0.27, 0.27, 0.03, 22), 0x8fd3ff, { y: 1.07, sinContorno: true }));
+    g.add(P(G.esf(0.09), C.rosa, { y: 1.18 }));
+    const gotas = [];
+    for (let i = 0; i < 10; i += 1) {
+      const gota = new THREE.Mesh(G.esf(0.032), brillo(0xcdeeff));
+      gota.userData = { a: (i / 10) * Math.PI * 2, fase: (i * 0.37) % 1 };
+      g.add(gota);
+      gotas.push(gota);
+    }
+    const onda = new THREE.Mesh(G.toro(0.42, 0.012), brillo(0xffffff, 0.6));
+    onda.rotation.x = Math.PI / 2;
+    onda.position.y = 0.385;
+    g.add(onda);
+    return { grupo: g, gotas, ondas: [onda] };
+  },
+  // Parrillita redonda con salchichas (y su humito).
+  parrilla() {
+    const g = new THREE.Group();
+    for (const a of [0.4, 2.5, 4.6]) g.add(P(G.cil(0.022, 0.022, 0.62, 6), C.grisOscuro, { x: Math.cos(a) * 0.16, y: 0.3, z: Math.sin(a) * 0.16, rx: Math.sin(a) * 0.28, rz: -Math.cos(a) * 0.28 }));
+    const olla = new THREE.SphereGeometry(0.3, 20, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2);
+    olla.scale(1, 0.75, 1);
+    g.add(P(olla, C.rojo, { y: 0.78 }));
+    g.add(P(G.cil(0.29, 0.29, 0.025, 20), C.grisOscuro, { y: 0.77 }));
+    for (const [x, z, c] of [[-0.1, 0.06, 0xd9825f], [0.09, -0.05, 0xd9825f], [0.03, 0.14, 0xf0c27a]]) g.add(P(G.cil(0.035, 0.035, 0.22, 8), c, { x, y: 0.81, z, rz: Math.PI / 2, ry: x * 4 }));
+    const humo = [];
+    for (let i = 0; i < 3; i += 1) {
+      const h = new THREE.Mesh(G.esf(0.08), brillo(0xffffff, 0.5));
+      h.userData.fase = i / 3;
+      g.add(h);
+      humo.push(h);
+    }
+    return { grupo: g, humo };
+  },
+  // Piscinita inflable con un patito de hule.
+  piscina() {
+    const g = new THREE.Group();
+    g.add(P(G.cil(0.8, 0.8, 0.4, 30), 0x8fd3ff, { y: 0.22, sinContorno: true }));
+    g.add(P(G.toro(0.8, 0.15), C.celeste, { y: 0.16, rx: Math.PI / 2 }));
+    g.add(P(G.toro(0.8, 0.14), C.blanco, { y: 0.43, rx: Math.PI / 2 }));
+    const patito = new THREE.Group();
+    patito.position.y = 0.45;
+    patito.add(P(G.esf(0.1, 1.2, 0.8, 1), C.sol, { y: 0.03 }));
+    patito.add(P(G.esf(0.065), C.sol, { y: 0.12, z: 0.06 }));
+    patito.add(P(G.cono(0.03, 0.06), 0xff9a3c, { y: 0.11, z: 0.13, rx: Math.PI / 2, sinContorno: true }));
+    for (const x of [-0.03, 0.03]) patito.add(P(G.esf(0.012), C.negro, { x, y: 0.14, z: 0.11, sinContorno: true }));
+    g.add(patito);
+    const onda = new THREE.Mesh(G.toro(0.3, 0.01), brillo(0xffffff, 0.6));
+    onda.rotation.x = Math.PI / 2;
+    onda.position.y = 0.425;
+    g.add(onda);
+    return { grupo: g, patito, ondas: [onda] };
+  },
+  // Un cantero de madera lleno de flores.
+  flores() {
+    const g = new THREE.Group();
+    g.add(P(G.caja(1.8, 0.34, 0.68, 0.05), C.madera, { y: 0.17 }));
+    g.add(P(G.caja(1.68, 0.04, 0.56, 0.02), 0x7a5236, { y: 0.35, sinContorno: true }));
+    const colores = [C.fresa, C.rosa, C.lavanda, C.sol, C.blanco, C.celeste];
+    for (let i = 0; i < 12; i += 1) {
+      const x = -0.68 + (i % 6) * 0.27 + (i >= 6 ? 0.13 : 0);
+      const z = i >= 6 ? 0.12 : -0.12;
+      const alto = 0.2 + ((i * 7) % 5) * 0.035;
+      g.add(P(G.cil(0.012, 0.012, alto, 5), C.verdeOscuro, { x, y: 0.36 + alto / 2, z, sinContorno: true }));
+      g.add(P(G.esf(0.075, 1, 0.7, 1), colores[i % colores.length], { x, y: 0.37 + alto, z }));
+      g.add(P(G.esf(0.03), C.sol, { x, y: 0.4 + alto, z: z + 0.02, sinContorno: true }));
+    }
+    for (const x of [-0.6, 0, 0.6]) g.add(P(G.esf(0.1, 1.4, 0.6, 1), C.verde, { x, y: 0.4, z: 0.2 }));
+    return { grupo: g, planta: true };
+  },
+  // Un arbolito redondo (se mece con el viento).
+  arbolito() {
+    const g = new THREE.Group();
+    g.add(P(G.cil(0.08, 0.12, 0.95, 10), C.maderaOscura, { y: 0.47 }));
+    const copa = new THREE.Group();
+    copa.position.y = 0.9;
+    g.add(copa);
+    for (const [x, y, z, r, c] of [[0, 0.38, 0, 0.4, C.verde], [-0.24, 0.2, 0.08, 0.27, 0x8fd88a], [0.25, 0.24, -0.04, 0.27, 0x8fd88a], [0.02, 0.68, 0.02, 0.27, C.verde]]) copa.add(P(G.esf(r), c, { x, y, z }));
+    for (const [x, y, z] of [[0.2, 0.5, 0.3], [-0.28, 0.42, 0.24], [0.05, 0.25, 0.38]]) copa.add(P(G.esf(0.055), C.fresa, { x, y, z }));
+    return { grupo: g, copa };
+  },
+  // Farolito de jardín: se prende solito de noche.
+  farol() {
+    const g = new THREE.Group();
+    g.add(P(G.cil(0.16, 0.2, 0.1, 14), C.grisOscuro, { y: 0.05 }));
+    g.add(P(G.cil(0.035, 0.04, 1.45, 8), C.grisOscuro, { y: 0.78 }));
+    g.add(P(G.caja(0.26, 0.04, 0.26, 0.015), C.grisOscuro, { y: 1.5 }));
+    const bombilla = new THREE.Mesh(G.esf(0.1, 1, 1.2, 1), brillo(0xfff6d8));
+    bombilla.position.y = 1.66;
+    g.add(bombilla);
+    for (const [x, z] of [[-0.11, -0.11], [0.11, -0.11], [-0.11, 0.11], [0.11, 0.11]]) g.add(P(G.cil(0.012, 0.012, 0.26, 4), C.grisOscuro, { x, y: 1.65, z, sinContorno: true }));
+    g.add(P(G.cono(0.2, 0.16), C.grisOscuro, { y: 1.86 }));
+    const brilla = halo(0xffd27a, 1.2);
+    brilla.position.y = 1.66;
+    g.add(brilla);
+    return { grupo: g, farol: { bombilla, halo: brilla } };
+  },
+  // La casita de la mascota (ahí duerme la siesta).
+  casita_mascota() {
+    const g = new THREE.Group();
+    g.add(P(G.caja(0.76, 0.56, 0.76, 0.05), C.rosa, { y: 0.29 }));
+    g.add(P(G.cil(0.5, 0.5, 0.9, 3), C.fresa, { y: 0.82, rx: -Math.PI / 2 }));
+    g.add(P(G.cil(0.16, 0.16, 0.04, 18), C.negro, { y: 0.3, z: 0.38, rx: Math.PI / 2, sinContorno: true }));
+    g.add(P(G.cubo(0.32, 0.22, 0.04), C.negro, { y: 0.16, z: 0.38, sinContorno: true }));
+    g.add(P(G.caja(0.26, 0.1, 0.04, 0.02), C.sol, { y: 0.55, z: 0.39 }));
+    g.add(P(G.esf(0.035), C.fresa, { y: 0.55, z: 0.42, sinContorno: true }));
+    return { grupo: g, casita: true };
+  },
+  // El platito de comida (se puede pisar: va en el piso).
+  platito() {
+    const g = new THREE.Group();
+    g.add(P(G.cil(0.19, 0.15, 0.09, 18), C.celeste, { y: 0.045 }));
+    g.add(P(G.cil(0.155, 0.155, 0.02, 16), 0xc98e5c, { y: 0.085, sinContorno: true }));
+    for (const [x, z] of [[-0.05, 0.02], [0.05, -0.03], [0.01, 0.07], [-0.02, -0.06], [0.07, 0.05]]) g.add(P(G.esf(0.028), 0xa86d40, { x, y: 0.1, z, sinContorno: true }));
+    return { grupo: g, platito: true };
+  },
+
   // ---- de pared (la espalda en z = 0, mirando a +z)
   cuadro() {
     const g = new THREE.Group();
@@ -757,6 +936,36 @@ export function animarMueble(m, t) {
   if (m.fuego) m.fuego.forEach((f, i) => { const k = f.userData.base; f.scale.set(1 + Math.sin(t * 11 + i) * 0.1, 1 + Math.sin(t * 13 + i * 2) * 0.22, 1); f.position.y = 0.3 + 0.2 * k + Math.sin(t * 9 + i) * 0.02; });
   if (m.llamas) m.llamas.forEach((l, i) => { l.scale.y = 1 + Math.sin(t * 12 + i * 3) * 0.2; l.position.x += Math.sin(t * 7 + i) * 0.0008; });
   if (m.columpio) m.columpio.rotation.x = Math.sin(t * 1.4) * 0.07;
+  if (m.mecedor) {
+    // el columpio: casi quieto vacío; con alguien sentado se mece de verdad
+    m.amplitud += ((m.meciendo ? 0.45 : 0.06) - m.amplitud) * 0.02;
+    m.mecedor.rotation.x = Math.sin(t * 2.2) * m.amplitud;
+  }
+  if (m.gotas) {
+    m.gotas.forEach((g) => {
+      const k = (t * 0.7 + g.userData.fase) % 1;
+      const r = 0.1 + k * 0.5;
+      g.position.set(Math.cos(g.userData.a) * r, 1.16 + Math.sin(k * Math.PI) * 0.22 - k * 0.72, Math.sin(g.userData.a) * r);
+    });
+  }
+  if (m.ondas) m.ondas.forEach((o, i) => { const k = (t * 0.45 + i * 0.5) % 1; o.scale.setScalar(0.5 + k * 1.3); o.material.opacity = 0.6 * (1 - k); });
+  if (m.humo) m.humo.forEach((h) => { const k = (t * 0.45 + h.userData.fase) % 1; h.position.set(Math.sin(k * 6) * 0.05, 0.9 + k * 0.85, 0); h.scale.setScalar(0.6 + k * 1.4); h.material.opacity = 0.45 * (1 - k); });
+  if (m.patito) { m.patito.position.set(Math.cos(t * 0.4) * 0.38, 0.43 + Math.sin(t * 2.4) * 0.015, Math.sin(t * 0.4) * 0.38); m.patito.rotation.y = -t * 0.4; m.patito.rotation.z = Math.sin(t * 2.4) * 0.08; }
+  if (m.copa) m.copa.rotation.z = Math.sin(t * 0.9) * 0.035;
+  if (m.farol) {
+    m.farol.bombilla.material.color.setHex(noche > 0.5 ? 0xffd27a : 0xfff6d8);
+    m.farol.halo.material.opacity = 0.08 + noche * (0.75 + Math.sin(t * 3) * 0.05);
+    m.farol.halo.scale.setScalar(0.7 + noche * 1.1);
+  }
+  if (m.puerta) {
+    // la puerta del patio: se abre cuando alguien pasa y se cierra solita
+    const meta = m.puerta.abiertaHasta > t ? -1.35 : 0;
+    m.puerta.pivote.rotation.y += (meta - m.puerta.pivote.rotation.y) * 0.12;
+  }
+  if (m.ventanas) {
+    for (const v of m.ventanas) v.material.color.setHex(noche > 0.5 ? 0xffd98a : 0xbfe2ff);
+    if (m.luzPuerta) { m.luzPuerta.halo.material.opacity = 0.05 + noche * 0.7; m.luzPuerta.halo.scale.setScalar(0.6 + noche * 0.9); }
+  }
   if (m.tubo) m.tubo.rotation.y = Math.sin(t * 0.3) * 0.3;
   if (m.cobija) {
     // Sube suavecito si hay alguien acostado (y "respira" un poquito).
@@ -887,10 +1096,57 @@ function escalera({ x, desde, hasta }) {
   return g;
 }
 
+// La puerta del patio, en la pared derecha (z = 0), en la casilla `x`. Detrás de la hoja
+// hay un dibujito de lo que se ve al abrirla (`detras`: el jardín desde adentro, o el
+// cuarto desde afuera). La hoja gira en su bisagra hacia +z.
+function texturaDetras(tipo, colorCuarto) {
+  return textura(64, 160, (x, w, h) => {
+    if (tipo === 'afuera') {
+      const g = x.createLinearGradient(0, 0, 0, h);
+      g.addColorStop(0, '#9fd3ff');
+      g.addColorStop(0.62, '#e8f6ff');
+      x.fillStyle = g;
+      x.fillRect(0, 0, w, h);
+      x.fillStyle = '#ffffff';
+      for (const [cx, cy, r] of [[18, 30, 9], [28, 26, 11], [40, 31, 8]]) { x.beginPath(); x.arc(cx, cy, r, 0, Math.PI * 2); x.fill(); }
+      x.fillStyle = '#8fd88a';
+      x.fillRect(0, h * 0.66, w, h);
+      x.fillStyle = '#6cc77e';
+      for (const [cx, r] of [[8, 16], [56, 20]]) { x.beginPath(); x.arc(cx, h * 0.66, r, Math.PI, 0); x.fill(); }
+    } else {
+      x.fillStyle = colorCuarto || '#fff1dc';
+      x.fillRect(0, 0, w, h);
+      x.fillStyle = '#d9a873';
+      x.fillRect(0, h * 0.72, w, h);
+      x.fillStyle = 'rgba(255, 207, 74, .55)';
+      x.beginPath(); x.arc(w / 2, h * 0.3, 10, 0, Math.PI * 2); x.fill();
+    }
+  });
+}
+function puertaEn(x, { detras, colorCuarto, color = C.menta }) {
+  const g = new THREE.Group();
+  const cx = x + 0.5;
+  const fondo = new THREE.Mesh(G.plano(0.84, 2.06), new THREE.MeshBasicMaterial({ map: texturaDetras(detras, colorCuarto), toneMapped: false }));
+  fondo.position.set(cx, 1.03, 0.008);
+  g.add(fondo);
+  for (const s of [-1, 1]) g.add(pieza(G.cubo(0.09, 2.2, 0.08), C.blanco, { x: cx + s * 0.47, y: 1.1, z: 0.04, sombra: false }));
+  g.add(pieza(G.cubo(1.03, 0.11, 0.08), C.blanco, { x: cx, y: 2.2, z: 0.04, sombra: false }));
+  const pivote = new THREE.Group();
+  pivote.position.set(cx - 0.42, 0, 0.04);
+  pivote.add(pieza(G.caja(0.84, 2.06, 0.06, 0.03), color, { x: 0.42, y: 1.03 }));
+  pivote.add(pieza(G.cil(0.13, 0.13, 0.02, 18), 0xd4ecff, { x: 0.42, y: 1.6, z: 0.035, rx: Math.PI / 2 }));
+  pivote.add(pieza(G.esf(0.045), C.sol, { x: 0.72, y: 1.0, z: 0.06 }));
+  pivote.add(pieza(G.esf(0.06, 1, 0.9, 0.4), C.fresa, { x: 0.42, y: 1.25, z: 0.04, sinContorno: true }));
+  g.add(pivote);
+  // el tapetito
+  g.add(pieza(G.caja(0.78, 0.03, 0.42, 0.015), C.rosa, { x: cx, y: 0.015, z: 0.38, sinContorno: true, sombra: false }));
+  return { grupo: g, puerta: { pivote, abiertaHasta: 0 } };
+}
+
 // El cuarto: piso de `lado` x `lado` y dos paredes atrás; con `pisos` = 2, la escalera y
 // el segundo piso encima (con su hueco y su barandal). Devuelve cada piso por separado
 // para poder esconder el de arriba cuando se mira el de abajo.
-export function construirCuarto(lado, { pintura, piso }, { pisos = 1, escalera: esc = null } = {}) {
+export function construirCuarto(lado, { pintura, piso }, { pisos = 1, escalera: esc = null, puerta = null } = {}) {
   const g = new THREE.Group();
   const tPared = texturaPared(pintura.color, pintura.id);
   tPared.wrapS = THREE.RepeatWrapping;
@@ -905,6 +1161,13 @@ export function construirCuarto(lado, { pintura, piso }, { pisos = 1, escalera: 
   const p0 = paredes(lado, matPared, 0, 0);
   abajo.add(p0.grupo);
   if (pisos >= 2 && esc) abajo.add(escalera(esc));
+  // la puerta al patio (si lo tienen)
+  let laPuerta = null;
+  if (puerta) {
+    const pu = puertaEn(puerta.x, { detras: 'afuera' });
+    abajo.add(pu.grupo);
+    laPuerta = pu.puerta;
+  }
   g.add(abajo);
   const niveles = [{ grupo: abajo, paredes: p0.paredes }];
 
@@ -938,5 +1201,116 @@ export function construirCuarto(lado, { pintura, piso }, { pisos = 1, escalera: 
     g.add(arriba);
     niveles.push({ grupo: arriba, paredes: p1.paredes });
   }
-  return { grupo: g, niveles, paredes: niveles.flatMap((n) => n.paredes) };
+  return { grupo: g, niveles, paredes: niveles.flatMap((n) => n.paredes), puerta: laPuerta };
+}
+
+// ------------------------------------------------------------------ el patio 🌳
+// El jardín de atrás: pasto de `lado` x `lado`; atrás a la derecha (z = 0) la pared de
+// afuera de la casa (con la puerta, ventanas, un farolito y un alero); a la izquierda
+// (x = 0) una cerquita blanca con arbustos y un árbol grande. Se arma en su propio lugar
+// del mundo (la escena lo corre a un lado de la casa).
+function texturaPasto(lado, puerta) {
+  const px = 64;
+  return textura(lado * px, lado * px, (x, w, h) => {
+    x.fillStyle = '#9ee08f';
+    x.fillRect(0, 0, w, h);
+    // franjas de pasto recién cortado
+    x.fillStyle = 'rgba(255, 255, 255, .13)';
+    for (let i = -lado; i < lado * 2; i += 2) {
+      x.beginPath();
+      x.moveTo(i * px, 0); x.lineTo((i + 1) * px, 0); x.lineTo((i + 1 + lado) * px, h); x.lineTo((i + lado) * px, h);
+      x.closePath(); x.fill();
+    }
+    // matitas y florcitas
+    for (let i = 0; i < 70; i += 1) {
+      const cx = ((i * 97) % (w - 20)) + 10;
+      const cy = ((i * 53 + 31) % (h - 20)) + 10;
+      x.fillStyle = i % 5 === 0 ? '#ffffff' : i % 7 === 0 ? '#ffd86b' : 'rgba(63, 154, 90, .35)';
+      if (i % 5 === 0 || i % 7 === 0) { x.beginPath(); x.arc(cx, cy, 3, 0, Math.PI * 2); x.fill(); } else x.fillRect(cx, cy, 2, 6);
+    }
+    // el caminito de piedras desde la puerta
+    if (puerta) {
+      x.fillStyle = '#f3eee8';
+      x.strokeStyle = 'rgba(58, 39, 69, .25)';
+      x.lineWidth = 3;
+      for (const [cx, cz] of [[puerta.x + 0.5, 1.1], [puerta.x - 0.15, 1.9], [puerta.x - 0.9, 2.55], [puerta.x - 1.75, 3.05]]) {
+        x.beginPath(); x.ellipse(cx * px, cz * px, 22, 15, 0.4, 0, Math.PI * 2); x.fill(); x.stroke();
+      }
+    }
+  });
+}
+function texturaFachada(color) {
+  return textura(128, 128, (x, w, h) => {
+    x.fillStyle = color;
+    x.fillRect(0, 0, w, h);
+    // tablitas horizontales
+    x.fillStyle = 'rgba(255, 255, 255, .35)';
+    for (let i = 0; i < 8; i += 1) x.fillRect(0, i * 16, w, 3);
+    x.fillStyle = 'rgba(58, 39, 69, .1)';
+    for (let i = 0; i < 8; i += 1) x.fillRect(0, i * 16 + 14, w, 2);
+  });
+}
+export function construirPatio(lado, { puerta, pintura }) {
+  const g = new THREE.Group();
+  // el piso de pasto (una sola textura para todo el jardín) y la tierra de abajo
+  const tPasto = texturaPasto(lado, puerta);
+  const suelo = pieza(G.cubo(lado, 0.3, lado), new THREE.MeshToonMaterial({ map: tPasto, gradientMap: gradiente() }), { x: lado / 2, y: -0.15, z: lado / 2, sombra: false });
+  suelo.receiveShadow = true;
+  suelo.userData.esPiso = true;
+  g.add(suelo);
+  g.add(pieza(G.caja(lado + 0.5, 0.25, lado + 0.5, 0.08), 0x9b7653, { x: lado / 2 - 0.1, y: -0.42, z: lado / 2 - 0.1, sombra: false }));
+
+  // la pared de afuera de la casa (z = 0), del color de adentro pero de tablitas
+  const tFachada = texturaFachada(pintura?.color || '#fff1dc');
+  tFachada.wrapS = THREE.RepeatWrapping;
+  tFachada.wrapT = THREE.RepeatWrapping;
+  tFachada.repeat.set(lado / 2, 1.8);
+  const alto = 3.6;
+  g.add(pieza(G.cubo(lado, alto, 0.3), new THREE.MeshToonMaterial({ map: tFachada, gradientMap: gradiente() }), { x: lado / 2, y: alto / 2 - 0.3, z: -0.15 }));
+  g.add(pieza(G.cubo(lado + 0.04, 0.16, 0.36), C.blanco, { x: lado / 2, y: 0.05, z: -0.13, sombra: false }));
+  // el alero (techito inclinado) arriba de la pared
+  g.add(pieza(G.caja(lado + 0.7, 0.14, 1.2, 0.05), C.fresa, { x: lado / 2, y: alto - 0.1, z: 0.25, rx: 0.42 }));
+  // ventanas con su jardinera (de noche, con luz adentro)
+  const ventanas = [];
+  for (const cx of [1.6, 4.3]) {
+    g.add(pieza(G.caja(1.24, 1.14, 0.1, 0.03), C.blanco, { x: cx, y: 1.95, z: 0.03 }));
+    const vidrio = new THREE.Mesh(G.plano(1.02, 0.92), brillo(0xbfe2ff));
+    vidrio.position.set(cx, 1.95, 0.085);
+    g.add(vidrio);
+    ventanas.push(vidrio);
+    g.add(pieza(G.cubo(0.05, 0.92, 0.04), C.blanco, { x: cx, y: 1.95, z: 0.1, sinContorno: true, sombra: false }));
+    g.add(pieza(G.cubo(1.02, 0.05, 0.04), C.blanco, { x: cx, y: 1.95, z: 0.1, sinContorno: true, sombra: false }));
+    g.add(pieza(G.caja(1.2, 0.2, 0.26, 0.04), C.madera, { x: cx, y: 1.3, z: 0.15 }));
+    for (let i = 0; i < 5; i += 1) g.add(pieza(G.esf(0.07), [C.fresa, C.sol, C.rosa, C.lavanda, C.blanco][i], { x: cx - 0.44 + i * 0.22, y: 1.45, z: 0.17 }));
+  }
+  // la puerta (desde afuera se ve el cuarto), con un farolito al lado
+  let laPuerta = null;
+  if (puerta) {
+    const pu = puertaEn(puerta.x, { detras: 'adentro', colorCuarto: pintura?.color });
+    g.add(pu.grupo);
+    laPuerta = pu.puerta;
+  }
+  const luzPuerta = { halo: halo(0xffd27a, 1) };
+  const xl = (puerta ? puerta.x : lado - 1) - 0.3;
+  g.add(pieza(G.caja(0.16, 0.3, 0.14, 0.03), C.grisOscuro, { x: xl, y: 2.3, z: 0.1 }));
+  const foco = new THREE.Mesh(G.esf(0.06), brillo(0xffe7a8));
+  foco.position.set(xl, 2.28, 0.18);
+  g.add(foco);
+  luzPuerta.halo.position.set(xl, 2.28, 0.25);
+  g.add(luzPuerta.halo);
+
+  // la cerquita blanca (x = 0) y los arbustos de atrás
+  for (let i = 0; i < lado * 2; i += 1) {
+    const z = 0.25 + i * 0.5;
+    g.add(pieza(G.caja(0.06, 0.8, 0.16, 0.02), C.blanco, { x: -0.12, y: 0.4, z }));
+    g.add(pieza(G.cono(0.1, 0.12), C.blanco, { x: -0.12, y: 0.86, z, rx: 0, sinContorno: true }));
+  }
+  for (const y of [0.3, 0.62]) g.add(pieza(G.cubo(0.05, 0.07, lado), C.blanco, { x: -0.07, y, z: lado / 2, sombra: false }));
+  for (let i = 0; i < 6; i += 1) g.add(pieza(G.esf(0.34 + (i % 3) * 0.06, 1, 0.8, 1), i % 2 ? C.verde : 0x8fd88a, { x: -0.62, y: 0.3, z: 0.7 + i * 1.3 }));
+  // el árbol grande de la esquina
+  g.add(pieza(G.cil(0.16, 0.24, 2.6, 10), C.maderaOscura, { x: -1.0, y: 1.3, z: -0.9 }));
+  for (const [x, y, z, r] of [[-1.0, 2.9, -0.9, 1.05], [-0.25, 2.5, -0.6, 0.7], [-1.6, 2.4, -0.2, 0.7], [-0.8, 3.6, -1.2, 0.7]]) g.add(pieza(G.esf(r), r > 1 ? C.verde : 0x8fd88a, { x, y, z }));
+  // pasto alto en las orillas de adelante
+  for (let i = 0; i < 9; i += 1) g.add(pieza(G.cono(0.07, 0.28), C.verde, { x: lado + 0.1, y: 0.1, z: 0.4 + i * 0.9, rz: -0.3, sinContorno: true, sombra: false }));
+  return { grupo: g, paredes: [], puerta: laPuerta, ventanas, luzPuerta };
 }

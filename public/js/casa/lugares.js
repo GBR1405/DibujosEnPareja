@@ -2,7 +2,7 @@
 // mismas piezas de caricatura que los muebles), y lo que pasa en cada uno: un guion
 // cortito y animado que la escena (escena.js) va actuando con sus personajes.
 //
-//   🧺 patio      picnic sobre una mantita, ver formas en las nubes y el columpio
+//   🧺 patio      (el parque) picnic sobre una mantita, ver formas en las nubes y el columpio
 //   🎬 cine       palomitas, una peli al azar (de amor, de miedo, de risa o animada)
 //   ☕ cafe       una cita: cafecito, pastel, conversación… y algo bonito
 //   🔭 estrellas  de noche en la colina: estrellas, una estrella fugaz y el telescopio
@@ -63,7 +63,7 @@ function arbol(g, x, z, escala = 1) {
   }
 }
 
-// ------------------------------------------------------------------ 🧺 el patio
+// ------------------------------------------------------------------ 🧺 el parque (id 'patio')
 function patio() {
   const g = new THREE.Group();
   suelo(g, 0x9fdc8f, 0x8a5a3c);
@@ -128,7 +128,7 @@ function patio() {
     },
     async guion(api) {
       const { a, b, A, B } = api;
-      api.narrar(`🧺 ${A} y ${B} salieron al patio a hacer un picnic`);
+      api.narrar(`🧺 ${A} y ${B} se fueron al parque a hacer un picnic`);
       await Promise.all([api.ir(a, 3.3, 5.9), api.ir(b, 4.4, 5.9)]);
       await Promise.all([api.saltar(a, [3.3, 0.42, 4.9]), api.saltar(b, [4.4, 0.42, 4.9])]);
       api.pose(a, 'sentado'); api.pose(b, 'sentado');

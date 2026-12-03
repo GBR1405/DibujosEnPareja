@@ -52,6 +52,8 @@ export const api = {
   cuarto: (tipo) => pedir('POST', '/api/casa/cuarto', { tipo }),
   cuadro: (cuerpo) => pedir('POST', '/api/casa/cuadro', cuerpo),
   vida: (cuerpo) => pedir('POST', '/api/casa/vida', cuerpo),
+  adoptar: (tipo, nombre) => pedir('POST', '/api/casa/adoptar', { tipo, nombre }),
+  nombrarMascota: (id, nombre) => pedir('POST', '/api/casa/mascota', { id, nombre }),
   avatar: (imagen) => pedir('POST', '/api/avatar', { imagen }),
   // pregunta del día y cartitas
   pregunta: () => pedir('GET', '/api/pregunta'),
