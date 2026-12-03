@@ -162,6 +162,7 @@ export function crearEscena(contenedor, { lado, catalogo, pisos: pisosIniciales 
     return { centro, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, ancho, alto };
   }
   let vista = null; // el encuadre que se ve ahora
+  let zoomDepurar = null; // (solo con ?depurar) la cámara de cerca a un personaje
   let viaje = null; // el viaje de la cámara entre áreas
   let alzado = 0;   // cuánto está levantado el 2º piso (cuando llega o se va volando)
   function aplicarVista(v) {
@@ -201,6 +202,7 @@ export function crearEscena(contenedor, { lado, catalogo, pisos: pisosIniciales 
     sol.target.position.set(ox(meta) + lado / 2, base, lado / 2);
     rejilla.position.set(ox(meta), base + 0.025, 0);
     contenedor.dataset.area = meta === PATIO ? 'patio' : 'casa';
+    if (!salida && (antes === PATIO) !== (meta === PATIO)) ponerHora(); // la luz de adentro o de afuera
     const hasta = encuadre(meta);
     if (!animar || !vista || antes === meta || quieto()) {
       viaje = null;
@@ -727,7 +729,7 @@ export function crearEscena(contenedor, { lado, catalogo, pisos: pisosIniciales 
       return;
     }
     if (u.asiento != null) { bajar(); return; }
-    if (u.abrazo && u.volverA) { m.ponerPose('quieto'); m.saltarA(u.volverA, { dur: 0.32, arco: 0.04, alFin: despues }); return; }
+    if (u.abrazo && u.volverA) { m.ponerPose('quieto'); m.saltarA(u.volverA, { dur: 0.45, arco: 0.02, alFin: despues }); return; }
     m.ponerPose('quieto');
     if (despues) despues();
   }
@@ -749,22 +751,42 @@ export function crearEscena(contenedor, { lado, catalogo, pisos: pisosIniciales 
     // escalera), no hay abrazo (antes se "teletransportaban" para juntarse).
     if (Math.abs(pa.y - pb.y) > 0.3 || enLaEscalera(a) || enLaEscalera(b) || Math.hypot(pa.x - pb.x, pa.z - pb.z) > 1.7) { nada(); return; }
     if (b.estado === 'caminando') { b.puntos = []; b.alLlegar = null; b.camino = null; }
-    const medio = pa.clone().add(pb).multiplyScalar(0.5);
-    for (const [x, desde, otro] of [[a, pa, pb], [b, pb, pa]]) {
+    // Se ponen uno al lado del otro (vistos desde la cámara), mirando hacia acá y un
+    // poquito hacia el otro: un abrazo de lado, como para una foto. Así se les ven las
+    // caritas (de perfil, un dibujo se ve flaquito).
+    const { metas, lado } = ladoALado(a, b, estilo && estilo.beso ? 0.46 : 0.5);
+    const medio = metas[0].clone().add(metas[1]).multiplyScalar(0.5);
+    [[a, pa, metas[0], lado, 0], [b, pb, metas[1], -lado, 1]].forEach(([x, desde, meta, haciaOtro, variante]) => {
       x.estado = 'abrazo';
-      x.usando = { abrazo: true, volverA: desde, hasta: 3.2 };
+      x.usando = { abrazo: true, volverA: desde, hasta: estilo ? 3.4 : 3.8 };
       x.vel = 0;
-      mirarA(x, otro);
-      x.muneco.ponerPose('abrazar');
-      // se acercan hasta quedar pegaditos (a 0.34 del centro)
-      const hacia = medio.clone().sub(desde);
-      const largo = hacia.length();
-      const meta = largo > 0.17 ? desde.clone().add(hacia.multiplyScalar((largo - 0.17) / largo)) : desde.clone();
-      x.muneco.saltarA(meta, { dur: 0.3, arco: 0.06 });
-    }
+      x.muneco.espejo = haciaOtro;
+      x.muneco.variante = variante;
+      x.muneco.mirarHacia(haciaOtro * 0.5, 1);
+      // abre los brazos y se acerca con pasitos
+      x.muneco.ponerPose(estilo && estilo.beso && x === a ? 'besito' : 'abrazar');
+      x.muneco.saltarA(meta, { dur: 0.55, arco: 0.02 });
+    });
     a.muneco.decir(estilo ? estilo.a : '❤️', 2.6);
     setTimeout(() => b.muneco.decir(estilo ? estilo.b : azar(['🥰', '💕', '💛']), 2.4), 450);
     setTimeout(() => corazones(medio.clone().add(new THREE.Vector3(0, 1.9, 0)), estilo ? 11 : 7, estilo ? estilo.corazones : undefined), 300);
+  }
+
+  // Dónde se ponen dos para abrazarse o bailar: a los lados de su punto medio, sobre la
+  // horizontal de la pantalla (adentro del cuarto). `lado`: de qué lado queda `b` (1 = a la
+  // derecha de `a`).
+  function ladoALado(a, b, separacion) {
+    const pa = a.muneco.raiz.position;
+    const pb = b.muneco.raiz.position;
+    const medio = pa.clone().add(pb).multiplyScalar(0.5);
+    const deB = Math.sign(pb.clone().sub(pa).dot(derechaPantalla)) || 1;
+    const x0 = ox(casillaDe(pa).p);
+    const dentro = (v, y) => new THREE.Vector3(Math.min(x0 + lado - 0.3, Math.max(x0 + 0.3, v.x)), y, Math.min(lado - 0.3, Math.max(0.3, v.z)));
+    const metas = [
+      dentro(medio.clone().addScaledVector(derechaPantalla, -deB * separacion / 2), pa.y),
+      dentro(medio.clone().addScaledVector(derechaPantalla, deB * separacion / 2), pb.y),
+    ];
+    return { metas, lado: deB };
   }
 
   // ================================================================ la vida en la casa
@@ -780,21 +802,32 @@ export function crearEscena(contenedor, { lado, catalogo, pisos: pisosIniciales 
   }
   // Los dos bailan un ratito, juntitos.
   function bailarJuntos(a, b) {
-    for (const x of [a, b]) {
-      if (!x || ocupado(x)) continue;
+    const listos = [a, b].filter((x) => x && !ocupado(x));
+    if (a && b && listos.length === 2) {
+      // uno al lado del otro, mirando hacia acá, y bailan en espejo
+      const { metas, lado } = ladoALado(a, b, 0.95);
+      a.muneco.espejo = lado; b.muneco.espejo = -lado;
+      a.muneco.saltarA(metas[0], { dur: 0.5, arco: 0.02 });
+      b.muneco.saltarA(metas[1], { dur: 0.5, arco: 0.02 });
+      a.muneco.mirarHacia(lado * 0.3, 1);
+      b.muneco.mirarHacia(-lado * 0.3, 1);
+    }
+    for (const x of listos) {
       x.estado = 'usando';
       x.usando = { hasta: 7, cada: 2.2, uso: USOS.bailar };
       x.muneco.ponerPose('bailar');
       x.muneco.decir(azar(['🎶', '💃', '🕺']), 2);
     }
-    if (a && b) { mirarA(a, b.muneco.raiz.position); mirarA(b, a.muneco.raiz.position); }
     setTimeout(() => corazones((a || b).muneco.raiz.position.clone().add(new THREE.Vector3(0, 2, 0)), 6, ['🎵', '💕', '✨']), 1200);
   }
   function regalar(a, b, emoji = '🎁') {
     a.muneco.decir(emoji, 2.4);
     mirarA(a, b.muneco.raiz.position);
     mirarA(b, a.muneco.raiz.position);
+    a.muneco.ponerPose('ofrecer');
+    setTimeout(() => { if (a.muneco.pose === 'ofrecer') a.muneco.ponerPose('quieto'); }, 1700);
     setTimeout(() => { b.muneco.decir(azar(['😍', '🥹', '🥰']), 2.4); b.muneco.hacerGesto('saltito'); }, 1100);
+    setTimeout(() => b.muneco.hacerGesto('aplaudir'), 2000);
     setTimeout(() => corazones(b.muneco.raiz.position.clone().add(new THREE.Vector3(0, 2, 0)), 7, [emoji, '✨', '💝']), 1300);
     a.estado = 'pensando';
     a.espera = 3;
@@ -812,12 +845,13 @@ export function crearEscena(contenedor, { lado, catalogo, pisos: pisosIniciales 
     if (tipo === 'flores') ok = irJunto(p, otro, () => { regalar(p, otro, '💐'); alEvento(`💐 ¡${A} le trajo flores a ${B}!`); });
     else if (tipo === 'chocolate') ok = irJunto(p, otro, () => { regalar(p, otro, '🍫'); alEvento(`🍫 ${A} compartió su chocolate con ${B}`); });
     else if (tipo === 'baile') ok = irJunto(p, otro, () => { bailarJuntos(p, otro); alEvento(`💃 ${A} y ${B} se pusieron a bailar`); });
-    else if (tipo === 'besito') ok = irJunto(p, otro, () => { abrazar(p, otro, { a: '😘', b: '😚', corazones: ['💋', '💗', '💕', '💖'] }); alEvento(`😘 ¡${A} le dio un besito a ${B}!`); });
+    else if (tipo === 'besito') ok = irJunto(p, otro, () => { abrazar(p, otro, { a: '😘', b: '😚', corazones: ['💋', '💗', '💕', '💖'], beso: true }); alEvento(`😘 ¡${A} le dio un besito a ${B}!`); });
     else if (tipo === 'almohadas') {
       ok = irJunto(p, otro, () => {
         alEvento(`🪶 ¡Guerra de almohadas entre ${A} y ${B}!`);
         p.muneco.decir('💢', 1.4); otro.muneco.decir('💢', 1.4);
-        p.muneco.hacerGesto('saltito'); setTimeout(() => otro.muneco.hacerGesto('saltito'), 300);
+        p.muneco.hacerGesto('almohadazo'); setTimeout(() => otro.muneco.hacerGesto('almohadazo'), 550);
+        setTimeout(() => p.muneco.hacerGesto('almohadazo'), 1150);
         setTimeout(() => { p.muneco.decir('😂', 1.6); otro.muneco.decir('🤣', 1.6); }, 1500);
         setTimeout(() => abrazar(p, otro), 2800);
         p.estado = 'pensando'; p.espera = 4;
@@ -844,7 +878,7 @@ export function crearEscena(contenedor, { lado, catalogo, pisos: pisosIniciales 
       if (tipo === 'saludar') { p.muneco.hacerGesto('saludar'); p.muneco.decir('👋', 1.6); return true; }
       if (!otro) return false;
       if (tipo === 'abrazo') return irJunto(p, otro, () => abrazar(p, otro));
-      if (tipo === 'besito') return irJunto(p, otro, () => abrazar(p, otro, { a: '😘', b: '😚', corazones: ['💋', '💗', '💕', '💖'] }));
+      if (tipo === 'besito') return irJunto(p, otro, () => abrazar(p, otro, { a: '😘', b: '😚', corazones: ['💋', '💗', '💕', '💖'], beso: true }));
       if (tipo === 'regalo') return irJunto(p, otro, () => regalar(p, otro, azar(['🎁', '💐', '🧸', '🍫'])));
       if (tipo === 'bailar') return irJunto(p, otro, () => bailarJuntos(p, otro));
       return false;
@@ -982,7 +1016,7 @@ export function crearEscena(contenedor, { lado, catalogo, pisos: pisosIniciales 
           const eraAbrazo = p.estado === 'abrazo';
           p.estado = 'pensando';
           p.espera = 1 + Math.random() * 2;
-          soltar(p, { despues: eraAbrazo ? () => m.hacerGesto('saltito') : null });
+          soltar(p, { despues: eraAbrazo ? () => m.hacerGesto(azar(['saltito', 'saltito', 'aplaudir'])) : null });
         }
         m.animar(dt);
         return;
@@ -1441,11 +1475,12 @@ export function crearEscena(contenedor, { lado, catalogo, pisos: pisosIniciales 
         setTimeout(listo, 1800);
         return;
       }
-      p.muneco.ponerPose('regar'); // se agacha
       if (tipo === 'premio') {
+        p.muneco.ponerPose('ofrecer');
         p.muneco.decir(gatito ? '🐟' : '🦴', 2);
-        setTimeout(() => { hacerMascota(q, 'comiendo', 3.2, '😋'); q.alTerminar = () => { q.m.saltar(0.24); q.m.decir('💕', 1.8); }; }, 700);
+        setTimeout(() => { p.muneco.ponerPose('acariciar'); hacerMascota(q, 'comiendo', 3.2, '😋'); q.alTerminar = () => { q.m.saltar(0.24); q.m.decir('💕', 1.8); }; }, 800);
       } else {
+        p.muneco.ponerPose('acariciar'); // se agacha a acariciarla
         p.muneco.decir(azar(['🥰', '💕', '😊']), 2);
         setTimeout(() => { q.m.saltar(0.14); q.m.feliz(3); q.m.decir('❤️', 2); corazones(pq.clone().add(new THREE.Vector3(0, 0.8, 0)), 5, ['💕', '❤️', '✨']); hacerMascota(q, 'sentado', 4); }, 600);
       }
@@ -1457,7 +1492,9 @@ export function crearEscena(contenedor, { lado, catalogo, pisos: pisosIniciales 
   let ultimaHora = -1e9;
   const colorDia = { cielo: new THREE.Color(0xfff6ea), suelo: new THREE.Color(0xcfc6f3), sol: new THREE.Color(0xfff0dc) };
   const colorTarde = { cielo: new THREE.Color(0xffe2cf), suelo: new THREE.Color(0xd9b8e0), sol: new THREE.Color(0xffb98a) };
+  // de noche: afuera, luz de luna (azulita); adentro, las lámparas prendidas (calentito)
   const colorNoche = { cielo: new THREE.Color(0xaab2ff), suelo: new THREE.Color(0x5b5a9a), sol: new THREE.Color(0xc6d0ff) };
+  const colorNocheAdentro = { cielo: new THREE.Color(0xffe3c8), suelo: new THREE.Color(0xb3a0d2), sol: new THREE.Color(0xffd6a6) };
   let nocheK = 0;
   function ponerHora() {
     ultimaHora = t0;
@@ -1468,11 +1505,13 @@ export function crearEscena(contenedor, { lado, catalogo, pisos: pisosIniciales 
     nocheK = h >= 7 && h < 17.5 ? 0 : h >= 19 || h < 5 ? 1 : h >= 17.5 ? (h - 17.5) / 1.5 : 1 - (h - 5) / 2;
     const tarde = h >= 16.5 && h < 19.5 ? 1 - Math.abs(h - 18) / 1.5 : 0;
     const base = { cielo: colorDia.cielo.clone().lerp(colorTarde.cielo, tarde), suelo: colorDia.suelo.clone().lerp(colorTarde.suelo, tarde), sol: colorDia.sol.clone().lerp(colorTarde.sol, tarde) };
-    cieloLuz.color.copy(base.cielo.lerp(colorNoche.cielo, nocheK));
-    cieloLuz.groundColor.copy(base.suelo.lerp(colorNoche.suelo, nocheK));
-    sol.color.copy(base.sol.lerp(colorNoche.sol, nocheK));
-    cieloLuz.intensity = 1.35 - 0.5 * nocheK;
-    sol.intensity = 1.7 - 1.05 * nocheK;
+    const afuera = activo === PATIO;
+    const n = afuera ? colorNoche : colorNocheAdentro;
+    cieloLuz.color.copy(base.cielo.lerp(n.cielo, nocheK));
+    cieloLuz.groundColor.copy(base.suelo.lerp(n.suelo, nocheK));
+    sol.color.copy(base.sol.lerp(n.sol, nocheK));
+    cieloLuz.intensity = 1.35 - (afuera ? 0.45 : 0.2) * nocheK;
+    sol.intensity = 1.7 - (afuera ? 0.95 : 0.55) * nocheK;
     ponerNoche(nocheK);
     contenedor.dataset.hora = nocheK > 0.6 ? 'noche' : tarde > 0.3 ? 'tarde' : h >= 5 && h < 7.5 ? 'amanecer' : 'dia';
   }
@@ -1542,6 +1581,10 @@ export function crearEscena(contenedor, { lado, catalogo, pisos: pisosIniciales 
     const dt = Math.min(0.05, reloj.getDelta());
     t0 += dt;
     avanzarViaje(dt);
+    if (zoomDepurar && vista) {
+      const p = personaje(zoomDepurar.id);
+      if (p) aplicarVista({ centro: p.muneco.raiz.position.clone().add(new THREE.Vector3(0, 0.95, 0)), cx: 0, cy: 0, ancho: vista.ancho / zoomDepurar.k, alto: vista.alto / zoomDepurar.k });
+    }
     if (salida) {
       for (const p of personajes) moverEnSalida(p, dt);
       salida.lugar.animar(t0, dt);
@@ -1638,6 +1681,13 @@ export function crearEscena(contenedor, { lado, catalogo, pisos: pisosIniciales 
     window.casaLlamar = (id, casilla) => api.llamar(id, casilla);
     window.casaAccion = (id, tipo) => accion(id, tipo);
     window.casaEvento = () => eventoRomance(personajes[0], personajes[1]);
+    window.casaPose = (id, pose) => { const p = personaje(id); if (p) { p.estado = 'usando'; p.usando = { hasta: 30, cada: 99 }; p.muneco.ponerPose(pose); } };
+    window.casaGesto = (id, g) => personaje(id)?.muneco.hacerGesto(g);
+    window.casaDonde = (id) => api.pantallaDePersonaje(id);
+    window.casaMimar = (id, tipo) => mascotas[0] && api.mimarMascota(id, mascotas[0].id, tipo);
+    window.casaQuietos = () => personajes.forEach((p) => { limpiarUso(p); p.estado = 'pensando'; p.espera = 999; });
+    window.casaPoner = (id, x, z) => { const p = personaje(id); p.muneco.raiz.position.set(x + 0.5, 0, z + 0.5); p.muneco.deFrente(); };
+    window.casaZoom = (id, k) => { zoomDepurar = id ? { id, k } : null; };
   }
   const api = {
     ponerCuarto,

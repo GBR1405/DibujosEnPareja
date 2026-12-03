@@ -1068,15 +1068,6 @@ body.modo-dibujo .pres-pestana { top: calc(var(--arriba) + 70px); opacity: .85; 
 
 /* la escena ocupa todo lo que sobra */
 .pantalla.casa .casa-escena { flex: 1 1 auto; height: auto; min-height: 240px; }
-.casa-escena.editando::after {
-  content: "";
-  position: absolute;
-  inset: 4% 2% 6%;
-  z-index: -1;
-  border: 2px dashed rgba(255, 111, 145, .35);
-  border-radius: 36px;
-  pointer-events: none;
-}
 
 /* el selector de áreas (2º piso, 1er piso, patio) */
 .casa-piso.es-patio { background-color: #e3f7da; }
@@ -1214,15 +1205,14 @@ body.modo-dibujo .pres-pestana { top: calc(var(--arriba) + 70px); opacity: .85; 
   transform: translate(-50%, -70%);
 }
 
-/* el cielo de atrás según la hora (y en el patio) */
-.casa-escena[data-area="patio"]:not([data-lugar])::before { opacity: 1; background: radial-gradient(circle at 82% 16%, #fff6c9 0 7%, transparent 8%), linear-gradient(180deg, #b6e2ff, #eaf7ff 72%); }
-.casa-escena[data-hora="amanecer"]:not([data-lugar])::before { opacity: .9; background: linear-gradient(180deg, #ffd9ea, #fff4e2 72%); }
-.casa-escena[data-hora="tarde"]:not([data-lugar])::before { opacity: 1; background: radial-gradient(circle at 80% 70%, #ffe6a3 0 6%, transparent 7%), linear-gradient(180deg, #ffc5ad, #ffe7f1 72%); }
-.casa-escena[data-hora="noche"]:not([data-lugar])::before {
-  opacity: 1;
-  background:
-    radial-gradient(1.5px 1.5px at 18% 22%, #fff, transparent), radial-gradient(1px 1px at 72% 30%, #fff, transparent),
-    radial-gradient(1.5px 1.5px at 46% 12%, #fff, transparent), radial-gradient(1px 1px at 86% 52%, #fff, transparent),
-    radial-gradient(1.2px 1.2px at 30% 48%, #fff, transparent), radial-gradient(circle at 80% 16%, #fff3c4 0 4.5%, transparent 5.5%),
-    linear-gradient(180deg, #232563, #4b4596 75%);
+/* cuando no hay nada (por ejemplo, «Mis cosas» vacío): el mensaje a lo ancho, no como una cajita */
+.tienda-rejilla > .decorar-vacio {
+  grid-column: 1 / -1;
+  margin: .2rem 0 .4rem;
+  padding: 1.4rem 1rem;
+  border: 2px dashed rgba(58, 39, 69, .18);
+  border-radius: 22px;
+  background: rgba(255, 255, 255, .55);
+  text-align: center;
+  text-wrap: balance;
 }

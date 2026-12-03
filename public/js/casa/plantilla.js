@@ -1,7 +1,12 @@
 // El personaje de la casa: un monito gordito (cabeza grande, panza redonda, bracitos y
 // piernitas) que cada quien dibuja encima como quiera. El "esqueleto" son estos huesos:
-// después, en la casa, el dibujo se corta en 6 piezas (cada píxel va al hueso más cercano)
-// y cada pieza se mueve sobre su articulación: así camina, se sienta, baila…
+// después, en la casa, el dibujo se corta en 10 piezas (cada píxel va al hueso más
+// cercano) y cada pieza se mueve sobre su articulación: hombros y codos, caderas y
+// rodillas, el cuello y la cintura. Así camina doblando las rodillas, abraza doblando los
+// codos, se sienta con las piernas colgando…
+//
+// En los codos y las rodillas las dos piezas comparten un circulito (JUNTAS): así, al
+// doblarse, no se abre un hueco entre el brazo y el antebrazo.
 //
 // Todo está en coordenadas del lienzo del personaje: 600 x 800, con los pies abajo.
 
@@ -16,21 +21,44 @@ export const PIES = 778; // dónde tocan el piso los pies
 export const HUESOS = {
   cabeza: { a: [300, 190], b: [300, 190], r: 145 },
   torso: { a: [300, 335], b: [300, 545], r: 118 },
-  brazoI: { a: [206, 372], b: [112, 560], r: 42 },
-  brazoD: { a: [394, 372], b: [488, 560], r: 42 },
-  piernaI: { a: [248, 592], b: [236, 770], r: 52 },
-  piernaD: { a: [352, 592], b: [364, 770], r: 52 },
+  brazoI: { a: [206, 372], b: [159, 466], r: 42 },
+  antebrazoI: { a: [159, 466], b: [112, 560], r: 42 },
+  brazoD: { a: [394, 372], b: [441, 466], r: 42 },
+  antebrazoD: { a: [441, 466], b: [488, 560], r: 42 },
+  piernaI: { a: [248, 592], b: [242, 681], r: 52 },
+  canillaI: { a: [242, 681], b: [236, 770], r: 52 },
+  piernaD: { a: [352, 592], b: [358, 681], r: 52 },
+  canillaD: { a: [358, 681], b: [364, 770], r: 52 },
 };
 // Dónde gira cada pieza.
 export const PIVOTES = {
   cabeza: [300, 322],
   torso: [300, 565],
   brazoI: [214, 368],
+  antebrazoI: [159, 466],
   brazoD: [386, 368],
+  antebrazoD: [441, 466],
   piernaI: [250, 582],
+  canillaI: [242, 681],
   piernaD: [350, 582],
+  canillaD: [358, 681],
 };
 export const PIEZAS = Object.keys(HUESOS);
+// Los codos y las rodillas: cada píxel del dibujo a menos de `r` de la articulación va en
+// las dos piezas (la de arriba y la de abajo), para que al doblarse no quede un hueco.
+export const JUNTAS = [
+  { arriba: 'brazoI', abajo: 'antebrazoI', r: 44 },
+  { arriba: 'brazoD', abajo: 'antebrazoD', r: 44 },
+  { arriba: 'piernaI', abajo: 'canillaI', r: 54 },
+  { arriba: 'piernaD', abajo: 'canillaD', r: 54 },
+];
+// Los brazos y las piernas enteros (para dibujar la guía y el cuerpo de fábrica).
+const ENTEROS = {
+  brazoI: { a: HUESOS.brazoI.a, b: HUESOS.antebrazoI.b, r: 42 },
+  brazoD: { a: HUESOS.brazoD.a, b: HUESOS.antebrazoD.b, r: 42 },
+  piernaI: { a: HUESOS.piernaI.a, b: HUESOS.canillaI.b, r: 52 },
+  piernaD: { a: HUESOS.piernaD.a, b: HUESOS.canillaD.b, r: 52 },
+};
 
 // Distancia de (x, y) al segmento a-b.
 function distancia(x, y, [ax, ay], [bx, by]) {
@@ -79,14 +107,14 @@ export function dibujarGuia() {
     ctx.stroke();
     ctx.setLineDash([]);
   };
-  const H = HUESOS;
+  const H = { ...HUESOS, ...ENTEROS };
   forma(() => capsula(ctx, H.piernaI.a, H.piernaI.b, H.piernaI.r - 6));
   forma(() => capsula(ctx, H.piernaD.a, H.piernaD.b, H.piernaD.r - 6));
   forma(() => capsula(ctx, H.brazoI.a, H.brazoI.b, H.brazoI.r - 6));
   forma(() => capsula(ctx, H.brazoD.a, H.brazoD.b, H.brazoD.r - 6));
   forma(() => { ctx.beginPath(); ctx.ellipse(300, 452, 128, 138, 0, 0, Math.PI * 2); });
   forma(() => { ctx.beginPath(); ctx.arc(H.cabeza.a[0], H.cabeza.a[1], H.cabeza.r - 8, 0, Math.PI * 2); });
-  // las articulaciones
+  // las articulaciones (también los codos y las rodillas: ahí se doblan)
   ctx.fillStyle = 'rgba(255, 111, 145, .55)';
   for (const [x, y] of Object.values(PIVOTES)) { ctx.beginPath(); ctx.arc(x, y, 9, 0, Math.PI * 2); ctx.fill(); }
   // el piso
@@ -124,7 +152,7 @@ export async function dibujarCuerpoBase(cuenta, { conCara = true } = {}) {
   c.height = ALTO;
   const ctx = c.getContext('2d');
   const colores = CUERPOS[cuenta.carita] || { piel: cuenta.color, panza: '#fffdf7', patas: cuenta.color };
-  const H = HUESOS;
+  const H = { ...HUESOS, ...ENTEROS };
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
   ctx.strokeStyle = '#3a2745';
@@ -195,7 +223,7 @@ export async function dibujarCuerpoBase(cuenta, { conCara = true } = {}) {
   return c;
 }
 
-// Corta el dibujo del personaje en sus 6 piezas. `imagen`: el dibujo (cualquier tamaño 3:4).
+// Corta el dibujo del personaje en sus 10 piezas. `imagen`: el dibujo (cualquier tamaño 3:4).
 // Devuelve { pieza: { canvas, x, y, w, h } } en coordenadas de `escala` × (600 x 800).
 export function partir(imagen, escala = 0.6) {
   const W = Math.round(ANCHO * escala);
@@ -217,16 +245,24 @@ export function partir(imagen, escala = 0.6) {
   }
   const partes = {};
   for (const nombre of PIEZAS) partes[nombre] = { x0: W, y0: Hh, x1: -1, y1: -1, datos: new Uint8ClampedArray(W * Hh * 4) };
+  const poner = (parte, x, y, p) => {
+    parte.datos[p] = datos[p]; parte.datos[p + 1] = datos[p + 1]; parte.datos[p + 2] = datos[p + 2]; parte.datos[p + 3] = datos[p + 3];
+    if (x < parte.x0) parte.x0 = x;
+    if (x > parte.x1) parte.x1 = x;
+    if (y < parte.y0) parte.y0 = y;
+    if (y > parte.y1) parte.y1 = y;
+  };
+  // las juntas (codos y rodillas), en píxeles de este tamaño
+  const juntas = JUNTAS.map((j) => ({ ...j, cx: PIVOTES[j.abajo][0] * escala, cy: PIVOTES[j.abajo][1] * escala, r2: (j.r * escala) ** 2 }));
   for (let y = 0; y < Hh; y += 1) {
     for (let x = 0; x < W; x += 1) {
       const p = (y * W + x) * 4;
       if (datos[p + 3] < 6) continue;
-      const parte = partes[mapa[Math.floor(y / paso) * cols + Math.floor(x / paso)]];
-      parte.datos[p] = datos[p]; parte.datos[p + 1] = datos[p + 1]; parte.datos[p + 2] = datos[p + 2]; parte.datos[p + 3] = datos[p + 3];
-      if (x < parte.x0) parte.x0 = x;
-      if (x > parte.x1) parte.x1 = x;
-      if (y < parte.y0) parte.y0 = y;
-      if (y > parte.y1) parte.y1 = y;
+      const nombre = mapa[Math.floor(y / paso) * cols + Math.floor(x / paso)];
+      poner(partes[nombre], x, y, p);
+      for (const j of juntas) {
+        if ((nombre === j.arriba || nombre === j.abajo) && (x - j.cx) ** 2 + (y - j.cy) ** 2 < j.r2) poner(partes[nombre === j.arriba ? j.abajo : j.arriba], x, y, p);
+      }
     }
   }
   const resultado = {};

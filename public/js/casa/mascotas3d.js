@@ -213,6 +213,7 @@ function sombraRedonda() {
 // `estado`: 'quieto' | 'sentado' | 'dormido' | 'comiendo' (caminar sale solo de `avance`).
 export function crearMascota(tipo) {
   const m = tipo === 'pomerania' ? perro() : gato();
+  m.raiz.scale.setScalar(1.25); // un poquito más grandes que de verdad, para que se luzcan
   const sombra = sombraRedonda();
   m.raiz.add(sombra);
   let estado = 'quieto';
