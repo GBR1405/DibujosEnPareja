@@ -17,6 +17,11 @@ import { tarjetaPregunta, pantallaNosotros } from './nosotros.js';
 import { mostrarNovedades } from './novedades.js';
 import { instalarGrieta } from './galaxia/grieta.js';
 import { entrarPantalla } from './movimiento.js';
+import { crearCampana } from './campana.js';
+import { iniciarPresencia, pararPresencia } from './presencia.js';
+import { despegar, prepararGalaxia } from './galaxia/despegue.js';
+import { vigilarEmojis } from './emoji.js';
+import { claveDe, telonPara, abrirTelon, cerrarTelon, seguirTelon, soltarTelon } from './telon.js';
 
 const raiz = document.getElementById('app');
 let sesion = null; // { yo, pareja }
@@ -310,7 +315,7 @@ async function congelarDia(fecha, hoyFecha, desde) {
   const esHoy = fecha === hoyFecha;
   const si = await confirmar({
     titulo: esHoy ? '¿Congelar el día de hoy? 🧊' : `¿Congelar ${nombreCortoDia(fecha, hoyFecha).toLowerCase()}? 🧊`,
-    texto: 'Ese día cuenta para la racha sin dibujarlo. Solo tienes uno por mes.',
+    texto: 'Ese día cuenta para la racha aunque no dibujes (igual puedes dibujar si te dan ganas). Solo tienes uno por mes.',
     no: 'Mejor no', si: 'Congelar 🧊', claseSi: 'menta',
   });
   if (!si) return false;
@@ -370,6 +375,29 @@ function tarjetaPerdidos(d, alCongelar) {
     hielos > 0 && h('p', { class: 'perdidos-texto chiquito' }, '🧊 ¿No tienes ganas de dibujarlo? Congélalo: cuenta para la racha sin dibujar (1 por mes).'));
 }
 
+// ================================================================== el botón de las estrellas
+// Lleva al rincón de las estrellas sin romper la pantalla: con el despegue 🚀
+// (galaxia/despegue.js). La galaxia se empieza a preparar apenas se toca.
+function botonGalaxia() {
+  const para = sesion.galaxia && sesion.galaxia.para;
+  const duena = para === sesion.pareja.id ? sesion.pareja : sesion.yo;
+  const mia = duena.id === sesion.yo.id;
+  return h('button', {
+    type: 'button',
+    class: 'boton-galaxia',
+    'aria-label': mia ? 'Ir a tu rincón de las estrellas' : `Ir al rincón de ${duena.nombre}`,
+    onpointerdown: () => { prepararGalaxia(); },
+    onclick: () => despegar(),
+  },
+  h('span', { class: 'bg-cielo', 'aria-hidden': 'true' }),
+  h('span', { class: 'bg-estrellas', 'aria-hidden': 'true' }),
+  h('span', { class: 'bg-planeta', 'aria-hidden': 'true' }, h('i')),
+  h('span', { class: 'bg-texto' },
+    h('small', null, mia ? 'Tu rincón secreto' : `El rincón de ${duena.nombre}`),
+    h('strong', null, 'Ir a las estrellas')),
+  h('span', { class: 'bg-cohete', 'aria-hidden': 'true' }, '🚀'));
+}
+
 // ================================================================== hoy
 async function pantallaHoy(cont, vigente) {
   let [datos, reto, pregunta] = await Promise.all([api.hoy(), api.reto().catch(() => null), api.pregunta().catch(() => null)]);
@@ -382,6 +410,7 @@ async function pantallaHoy(cont, vigente) {
   const yaVisto = () => { try { return localStorage.getItem(claveReveal()) === '1'; } catch { return false; } };
   const marcarVisto = () => { try { localStorage.setItem(claveReveal(), '1'); } catch { /* sin almacenamiento */ } };
   const avisos = controlAvisos(sesion);
+  const campana = crearCampana(sesion.yo);
   // Estos se crean una sola vez y se vuelven a poner en cada repintado, así no se
   // pierde lo que estés escribiendo en la notita ni se reinicia la mascota.
   const mascota = crearMascota({ saludo: `☁️ ¡Hola, ${sesion.yo.nombre}! Soy el perrito nube 💛` });
@@ -414,7 +443,7 @@ async function pantallaHoy(cont, vigente) {
     ponerRacha(datos.nivelRacha);
     rachaParaPostal = { dias: racha, nivel: datos.nivelRacha || 0 };
     const hijos = [
-      h('header', { class: 'cabecera' }, h('p', { class: 'fecha' }, fechaLarga(fecha)), botonPerfil()),
+      h('header', { class: 'cabecera' }, h('p', { class: 'fecha' }, fechaLarga(fecha)), h('div', { class: 'cabecera-acciones' }, campana.boton, botonPerfil())),
       h('div', { class: 'chips-hoy' },
         racha > 0 && h('button', { type: 'button', class: `racha nivel-${datos.nivelRacha || 0}`, onclick: () => explicarRacha(datos) },
           icono('corazon', { relleno: true }), `${racha} ${racha === 1 ? 'día' : 'días'} dibujando juntos`),
@@ -443,19 +472,25 @@ async function pantallaHoy(cont, vigente) {
       } else {
         const hielo = datos.congelar || { hoy: {} };
         const yaCongele = Boolean(hielo.hoy.yo);
-        const botonHielo = !yaCongele && hielo.quedan > 0 && h('button', {
-          type: 'button', class: 'posponer-boton congelar-boton',
-          onclick: async (e) => { if (await congelarDia(fecha, fecha, e.currentTarget)) refrescar(); },
-        }, '🧊 Congelar el día (sin dibujar)');
+        // Debajo de «¡A dibujar!», en una filita: congelar el día y posponer. Al tocarlos se
+        // explica qué hacen antes de hacer nada.
+        const hayHielo = hielo.quedan > 0;
+        const opcionHielo = !yaCongele && h('button', {
+          type: 'button', class: `hoy-opcion opcion-hielo ${hayHielo ? '' : 'no-se-puede'}`,
+          onclick: async (e) => {
+            if (!hayHielo) { aviso('Ya usaste el congelamiento 🧊 de este mes. El mes que viene tienes otro.', 3600); return; }
+            if (await congelarDia(fecha, fecha, e.currentTarget)) refrescar();
+          },
+        }, '🧊 Congelar el día');
+        const opcionPosponer = h('button', {
+          type: 'button', class: `hoy-opcion ${pos.puedo ? '' : 'no-se-puede'}`,
+          onclick: () => (pos.puedo ? hojaPosponer({ motivos: pos.motivos, largoTexto: pos.largoTexto, alListo: refrescar }) : explicarPorQueNo(pos.porque)),
+        }, icono('luna'), 'Hoy no puedo');
         hijos.push(
           h('ul', { class: 'quienes' }, quien(sesion.yo, false, false, yaCongele), quien(sesion.pareja, parejaListo, Boolean(pos.suyo), Boolean(hielo.hoy.pareja))),
           yaCongele && h('p', { class: 'nota-suave congelado-nota' }, '🧊 Congelaste el día de hoy: ya cuenta para la racha. Si te dan ganas, igual puedes dibujar.'),
           h('a', { href: '#/dibujar', class: `boton ${yaCongele ? 'blanco' : 'fresa'} grande` }, icono('pluma'), hayBorrador(claveBorrador(fecha)) ? 'Seguir dibujando' : yaCongele ? 'Dibujar igual' : '¡A dibujar!'),
-          botonHielo,
-          h('button', {
-            type: 'button', class: `posponer-boton ${pos.puedo ? '' : 'no-se-puede'}`,
-            onclick: () => (pos.puedo ? hojaPosponer({ motivos: pos.motivos, largoTexto: pos.largoTexto, alListo: refrescar }) : explicarPorQueNo(pos.porque)),
-          }, icono('luna'), 'Hoy no puedo… posponer'));
+          h('div', { class: 'hoy-opciones' }, opcionHielo, opcionPosponer));
       }
     } else {
       const nuevo = Boolean(datos.parejaV) && !yaVisto();
@@ -493,15 +528,22 @@ async function pantallaHoy(cont, vigente) {
     if ((pos.suyosPendientes || []).length) {
       hijos.push(h('p', { class: 'nota-suave' }, `⏰ Hoy ${sesion.pareja.nombre} tiene que hacer también el que pospuso ayer.`));
     }
-    hijos.push(reto && tarjetaReto(reto), pregunta && tarjetaPregunta(pregunta, { alCambiar: (p) => { pregunta = p; } }));
-    hijos.push(tarjetaPerdidos(datos, refrescar), avisos.el);
+    // donde antes iba el reto de la semana: el botón para ir a las estrellas 🚀
+    hijos.push(botonGalaxia(), pregunta && tarjetaPregunta(pregunta, { alCambiar: (p) => { pregunta = p; } }));
+    hijos.push(tarjetaPerdidos(datos, refrescar));
 
-    if (diasParaReinicio <= 30) {
-      hijos.push(h('a', { href: '#/calendario', class: 'aviso-anio' },
-        diasParaReinicio === 0
-          ? 'Hoy es el último día del año. Mañana los dibujos se borran: guarden los que quieran conservar.'
-          : `El 31 de diciembre empieza un año nuevo y los dibujos se borran. Guarden los que quieran conservar (faltan ${diasParaReinicio} ${diasParaReinicio === 1 ? 'día' : 'días'}).`));
-    }
+    // lo demás vive en la campanita 🔔 (el reto, el fin de año, los avisos del teléfono)
+    campana.actualizar([
+      reto && { id: `reto-${reto.semana}-${reto.fase}`, emoji: reto.emoji || '🏆', titulo: 'Reto de la semana', cuerpo: tarjetaReto(reto), pendiente: reto.fase === 'mi_turno' },
+      diasParaReinicio <= 30 && {
+        id: `anio-${datos.anio}`, emoji: '📅', titulo: diasParaReinicio === 0 ? 'Último día del año' : 'Se acaba el año',
+        cuerpo: h('a', { href: '#/calendario', class: 'aviso-anio' },
+          diasParaReinicio === 0
+            ? 'Hoy es el último día del año. Mañana los dibujos se borran: guarden los que quieran conservar.'
+            : `El 31 de diciembre empieza un año nuevo y los dibujos se borran. Guarden los que quieran conservar (faltan ${diasParaReinicio} ${diasParaReinicio === 1 ? 'día' : 'días'}).`),
+      },
+      { id: 'avisos-telefono', emoji: '📲', titulo: 'Avisos al teléfono', cuerpo: avisos.el, nuevo: false, clase: 'solo-si-hay' },
+    ]);
     pantalla.replaceChildren(...hijos.filter(Boolean));
     hablaGarabatito();
     primeraVez = false;
@@ -917,12 +959,26 @@ const PANTALLAS = {
   },
 };
 
+let paginaAntes = null; // para el telón entre páginas (telon.js)
 async function ir() {
   if (recargarSiToca()) return;
   revisarVersion();
   generacion += 1;
   const mia = generacion;
   const vigente = () => mia === generacion;
+  const [ruta, parametro] = (location.hash.replace(/^#\//, '') || 'hoy').split('/');
+
+  // Al cambiar de página, primero se cubre la pantalla con el telón (dice a dónde vas) y
+  // debajo se arma la nueva; el telón se va cuando ya está lista.
+  const pagina = claveDe(ruta, parametro);
+  const destino = sesion ? telonPara(paginaAntes, pagina) : null;
+  paginaAntes = pagina;
+  let telon = 0;
+  if (destino) {
+    telon = await abrirTelon(destino);
+    if (!vigente()) return;
+  } else if (ruta === 'galaxia') soltarTelon();
+  else telon = seguirTelon();
 
   if (soltar) { const f = soltar; soltar = null; try { await f(); } catch { /* ya se fue */ } }
   if (!vigente()) return;
@@ -930,7 +986,6 @@ async function ir() {
   raiz.replaceChildren();
   raiz.style.visibility = ''; // (la grieta la esconde al romperse)
   document.body.classList.remove('modo-dibujo');
-  const [ruta, parametro] = (location.hash.replace(/^#\//, '') || 'hoy').split('/');
   if (ruta !== 'galaxia') document.body.classList.remove('en-galaxia');
 
   try {
@@ -940,6 +995,7 @@ async function ir() {
     if (!vigente()) return;
 
     if (!sesion) {
+      pararPresencia();
       if (ruta !== 'entrar') { location.replace('#/entrar'); return; }
       ponerRacha(0);
       soltar = pantallaEntrar(raiz);
@@ -947,6 +1003,7 @@ async function ir() {
     }
     if (ruta === 'entrar') { location.replace('#/hoy'); return; }
     sincronizarAvisos(sesion.yo);
+    iniciarPresencia(sesion); // modo en línea (una sola vez: si ya está prendido, no hace nada)
     // La cartita de novedades (una sola vez), cuando no se está dibujando.
     if (sesion.novedades && !dibujandoAhora()) {
       const { de, galaxia } = sesion.novedades;
@@ -958,8 +1015,13 @@ async function ir() {
     if (!construir) { location.replace('#/hoy'); return; }
     const limpieza = await construir(raiz, vigente, parametro);
     if (!vigente()) { if (limpieza) limpieza(); return; }
-    entrarPantalla(raiz);
     soltar = limpieza || null;
+    if (telon) {
+      // la pantalla entra en cascada mientras el telón se va
+      const t = telon;
+      telon = 0;
+      cerrarTelon(t).then((ok) => { if (ok && vigente()) entrarPantalla(raiz); });
+    } else entrarPantalla(raiz);
   } catch (e) {
     if (!vigente()) return;
     if (e.estado === 401) { ponerSesion(null); location.replace('#/entrar'); return; }
@@ -967,11 +1029,14 @@ async function ir() {
     raiz.replaceChildren(h('main', { class: 'pantalla' },
       h('p', { class: 'vacio' }, 'No se pudo conectar con el servidor. Revisa tu conexión.'),
       h('button', { type: 'button', class: 'boton sol', onclick: ir }, 'Reintentar')));
+  } finally {
+    if (telon && vigente()) cerrarTelon(telon); // (si se salió antes: error, redirección…)
   }
 }
 
 alNavegar(ir);
 rachaInicial();
+vigilarEmojis(); // los emojis se ven con los íconos de la app (emoji.js)
 window.addEventListener('hashchange', ir);
 // Evita el zoom por pellizco de iOS fuera del lienzo.
 document.addEventListener('gesturestart', (e) => e.preventDefault());

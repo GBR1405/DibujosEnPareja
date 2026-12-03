@@ -32,14 +32,14 @@ const caraChica = (cuenta) => {
 export function pegatina(nota, { nueva = false } = {}) {
   const r = nota && porId.get(nota.reaccion);
   if (!r) return null;
-  return h('span', { class: `pegatina ${nueva ? 'nueva' : ''}`, role: 'img', 'aria-label': `Reacción: ${r.nombre}` }, r.emoji);
+  return h('span', { class: `pegatina ${nueva ? 'nueva' : ''}`, role: 'img', 'aria-label': `Reacción: ${r.nombre}`, 'data-reaccion': r.id }, r.emoji);
 }
 
 // Cambia (o quita) la pegatina de una polaroid que ya está en pantalla.
 export function repegar(polaroidEl, nota) {
   if (!polaroidEl) return;
   const vieja = polaroidEl.querySelector('.pegatina');
-  if (vieja && nota && vieja.textContent === emojiDe(nota.reaccion)) return;
+  if (vieja && nota && vieja.dataset.reaccion === String(nota.reaccion)) return;
   if (vieja) vieja.remove();
   const nueva = pegatina(nota, { nueva: true });
   if (nueva) polaroidEl.append(nueva);

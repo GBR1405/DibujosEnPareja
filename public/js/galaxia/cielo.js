@@ -260,6 +260,16 @@ export function crearCielo(contenedor, opciones = {}) {
   const contraluz = new THREE.DirectionalLight(0x9db8ff, 0.9);
   contraluz.position.set(5, -3, -4);
   escena.add(contraluz);
+  // un borde de luz lila por detrás (así los planetas se despegan del fondo)
+  const borde = new THREE.DirectionalLight(0xd7b8ff, 0.6);
+  borde.position.set(-3, 4, -6);
+  escena.add(borde);
+  // dos lucecitas de colores que dan vueltas despacito (brillos rosa y celeste)
+  const lucesColor = [
+    { luz: new THREE.PointLight(0xff8fcf, 2.2, 12, 1.6), fase: 0, radio: 4.2, alto: 1.6 },
+    { luz: new THREE.PointLight(0x7fd8ff, 1.9, 12, 1.6), fase: Math.PI, radio: 4.6, alto: -1.4 },
+  ];
+  for (const l of lucesColor) escena.add(l.luz);
 
   const tiempo = { value: 0 };
   const escala = { value: 400 };
@@ -312,9 +322,18 @@ export function crearCielo(contenedor, opciones = {}) {
     s.scale.set(tam, tam, 1);
     s.material.rotation = Math.random() * Math.PI * 2;
     s.userData.giro = azar(-0.02, 0.02);
+    s.userData.base = s.material.opacity;
+    s.userData.fase = Math.random() * 6.28;
     universo.add(s);
     return s;
   });
+
+  // polvo de estrellas muy cerquita de la cámara: se mueve distinto que el fondo (profundidad)
+  const polvo = nubeDePuntos(260, (i, color) => {
+    color.set(['#ffffff', '#ffe0f2', '#dfe8ff', '#fff3c4'][i % 4]);
+    return { x: azar(-9, 9), y: azar(-12, 12), z: azar(-6, 6.5), tam: azar(0.05, 0.14) };
+  }, uniformes);
+  escena.add(polvo);
 
   // estrellas fugaces (de adorno)
   const fugazTex = texturaFugaz();
@@ -1143,7 +1162,20 @@ export function crearCielo(contenedor, opciones = {}) {
     universo.rotation.y = giro.x * 0.8;
     universo.rotation.x = giro.y * 0.6;
     espiral.rotation.y += dt * 0.035;
-    for (const n of nebulosas) n.material.rotation += n.userData.giro * dt;
+    for (const n of nebulosas) {
+      n.material.rotation += n.userData.giro * dt;
+      // las nebulosas "respiran"
+      n.material.opacity = n.userData.base * (0.82 + 0.28 * Math.sin(t * 0.35 + n.userData.fase));
+    }
+    nucleo.material.opacity = 0.36 + Math.sin(t * 0.7) * 0.08;
+    // las lucecitas de colores dan vueltas
+    for (const l of lucesColor) {
+      const a = t * 0.18 + l.fase;
+      l.luz.position.set(Math.cos(a) * l.radio, l.alto + Math.sin(t * 0.4 + l.fase) * 0.8, 2.5 + Math.sin(a) * 1.5);
+    }
+    polvo.rotation.y = giro.x * 1.6 + Math.sin(t * 0.05) * 0.08;
+    polvo.rotation.x = giro.y * 1.2;
+    polvo.position.y = Math.sin(t * 0.12) * 0.4;
     if (!enfocado) {
       camara.position.x = suave(camara.position.x, camaraBase.x + Math.sin(t * 0.13) * 0.18 - giro.x * 0.6, 2, dt);
       camara.position.y = suave(camara.position.y, camaraBase.y + Math.cos(t * 0.11) * 0.12 + giro.y * 0.5, 2, dt);

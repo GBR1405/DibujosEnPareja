@@ -6,6 +6,7 @@
 
 import { h, aviso, descargar } from './ui.js';
 import { icono, carita } from './iconos.js';
+import { dibujarConIconos, iconosListos } from './emoji.js';
 
 const TINTA = '#3a2745';
 const TINTA_2 = '#6f5f7e';
@@ -293,7 +294,7 @@ function pegatina(ctx, cx, cy, emoji) {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = TINTA;
-    ctx.fillText(emoji, cx, cy + 4);
+    dibujarConIconos(ctx, emoji, cx, cy + 2, 66);
   });
 }
 
@@ -434,6 +435,7 @@ export async function crearPostal({ fechaTexto, tema, dibujos, emojiDe, racha = 
     caraTriste: d.src ? null : await caritaComoImagen(d.cuenta, true).catch(() => null),
     emoji: d.src && d.nota ? emojiDe(d.nota.reaccion) : null,
   })));
+  await iconosListos(lados.map((l) => l.emoji || '').join(''));
 
   const lienzo = document.createElement('canvas');
   const ctx = lienzo.getContext('2d');

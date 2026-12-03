@@ -34,6 +34,9 @@ export const api = {
   // posponer
   posponer: (cuerpo) => pedir('POST', '/api/posponer', cuerpo),
   congelar: (fecha) => pedir('POST', '/api/congelar', { fecha }),
+  // modo en línea
+  presencia: (estado) => pedir('POST', '/api/presencia', { estado }),
+  senal: (cuerpo) => pedir('POST', '/api/senal', cuerpo),
   animos: () => pedir('POST', '/api/animos', {}),
   // reto de la semana
   reto: () => pedir('GET', '/api/reto'),
@@ -48,6 +51,7 @@ export const api = {
   vender: (id) => pedir('POST', '/api/casa/vender', { id }),
   cuarto: (tipo) => pedir('POST', '/api/casa/cuarto', { tipo }),
   cuadro: (cuerpo) => pedir('POST', '/api/casa/cuadro', cuerpo),
+  vida: (cuerpo) => pedir('POST', '/api/casa/vida', cuerpo),
   avatar: (imagen) => pedir('POST', '/api/avatar', { imagen }),
   // pregunta del día y cartitas
   pregunta: () => pedir('GET', '/api/pregunta'),

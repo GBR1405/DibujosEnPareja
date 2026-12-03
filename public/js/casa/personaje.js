@@ -27,6 +27,7 @@
 
 import * as THREE from '../../vendor/three.js';
 import { PIVOTES, PIES, partir } from './plantilla.js';
+import { dibujarConIconos, iconosListos } from '../emoji.js';
 
 export const ALTURA = 1.8; // lo que mide el personaje en el mundo (1 casilla = 1)
 const ESCALA_DIBUJO = 0.8;  // a qué tamaño se corta el dibujo (más grande = más nítido)
@@ -61,32 +62,37 @@ function texturaGlobo(texto) {
   c.height = 128;
   const x = c.getContext('2d');
   const w = c.width;
-  x.fillStyle = '#fffdf7';
-  x.strokeStyle = '#3a2745';
-  x.lineWidth = 7;
-  x.beginPath();
-  x.moveTo(24, 10);
-  x.lineTo(w - 24, 10);
-  x.quadraticCurveTo(w - 8, 10, w - 8, 26);
-  x.lineTo(w - 8, 84);
-  x.quadraticCurveTo(w - 8, 100, w - 24, 100);
-  x.lineTo(w / 2 + 14, 100);
-  x.lineTo(w / 2, 120);
-  x.lineTo(w / 2 - 14, 100);
-  x.lineTo(24, 100);
-  x.quadraticCurveTo(8, 100, 8, 84);
-  x.lineTo(8, 26);
-  x.quadraticCurveTo(8, 10, 24, 10);
-  x.closePath();
-  x.fill();
-  x.stroke();
-  x.fillStyle = '#3a2745';
-  x.textAlign = 'center';
-  x.textBaseline = 'middle';
-  x.font = emoji ? "64px 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif" : "600 44px Mali, 'Comic Sans MS', sans-serif";
-  x.fillText(texto, w / 2, 58);
+  const pintar = () => {
+    x.clearRect(0, 0, w, c.height);
+    x.fillStyle = '#fffdf7';
+    x.strokeStyle = '#3a2745';
+    x.lineWidth = 7;
+    x.beginPath();
+    x.moveTo(24, 10);
+    x.lineTo(w - 24, 10);
+    x.quadraticCurveTo(w - 8, 10, w - 8, 26);
+    x.lineTo(w - 8, 84);
+    x.quadraticCurveTo(w - 8, 100, w - 24, 100);
+    x.lineTo(w / 2 + 14, 100);
+    x.lineTo(w / 2, 120);
+    x.lineTo(w / 2 - 14, 100);
+    x.lineTo(24, 100);
+    x.quadraticCurveTo(8, 100, 8, 84);
+    x.lineTo(8, 26);
+    x.quadraticCurveTo(8, 10, 24, 10);
+    x.closePath();
+    x.fill();
+    x.stroke();
+    x.fillStyle = '#3a2745';
+    x.textAlign = 'center';
+    x.textBaseline = 'middle';
+    x.font = emoji ? "64px 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif" : "600 44px Mali, 'Comic Sans MS', sans-serif";
+    // los emojis se dibujan con los íconos de la app (iguales en todos los teléfonos)
+    return dibujarConIconos(x, texto, w / 2, 58, emoji ? 64 : 44);
+  };
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
+  if (!pintar()) iconosListos(texto).then(() => { pintar(); t.needsUpdate = true; });
   return { textura: t, ancho: c.width / 128 };
 }
 

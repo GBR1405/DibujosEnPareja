@@ -599,6 +599,125 @@ const CONSTRUCTORES = {
   },
 };
 
+// ------------------------------------------------------------------ los nuevos
+Object.assign(CONSTRUCTORES, {
+  // La chimenea: de ladrillitos, con su repisa, el fuego que baila y una luz cálida.
+  chimenea() {
+    const g = new THREE.Group();
+    g.add(P(G.caja(1.9, 1.3, 0.7, 0.06), C.terracota, { y: 0.65, z: -0.1 }));
+    g.add(P(G.caja(2.05, 0.12, 0.84, 0.04), C.crema, { y: 1.34, z: -0.06 }));
+    g.add(P(G.caja(1.0, 0.78, 0.2, 0.05), C.negro, { y: 0.5, z: 0.18, sinContorno: true }));
+    g.add(P(G.caja(1.15, 0.1, 0.4, 0.03), C.grisOscuro, { y: 0.08, z: 0.22 }));
+    for (const [x, c] of [[-0.6, C.fresa], [0.55, C.sol]]) g.add(P(G.esf(0.07), c, { x, y: 1.46 }));
+    g.add(P(G.caja(0.22, 0.3, 0.06, 0.02), C.blanco, { x: 0.1, y: 1.55 }));
+    const fuego = [];
+    for (const [x, s, c] of [[-0.16, 0.9, 0xff9a3c], [0.14, 0.8, 0xffcf4a], [0, 1.15, 0xff6f3c]]) {
+      const f = new THREE.Mesh(G.cono(0.13 * s, 0.4 * s), new THREE.MeshBasicMaterial({ color: c, toneMapped: false }));
+      f.position.set(x, 0.3 + 0.2 * s, 0.22);
+      f.userData.base = s;
+      g.add(f);
+      fuego.push(f);
+    }
+    for (const x of [-0.18, 0.18]) g.add(P(G.cil(0.05, 0.05, 0.5, 8), C.maderaOscura, { x, y: 0.17, z: 0.24, rz: Math.PI / 2, ry: x * 2 }));
+    const luz = new THREE.PointLight(0xffa25c, 1.5, 4.5, 1.6);
+    luz.position.set(0, 0.6, 0.6);
+    g.add(luz);
+    return { grupo: g, fuego, luz };
+  },
+  // Mesa con mantel, dos velitas y una rosa: para cenas románticas.
+  mesa_velas() {
+    const g = new THREE.Group();
+    patas(g, 1.6, 0.7, 0.7, C.madera, 0.05);
+    g.add(P(G.caja(1.8, 0.08, 0.9, 0.04), C.maderaClara, { y: 0.74 }));
+    g.add(P(G.caja(1.86, 0.05, 0.96, 0.025), C.rosa, { y: 0.79 }));
+    const llamas = [];
+    for (const x of [-0.42, 0.42]) {
+      g.add(P(G.cil(0.05, 0.05, 0.28, 10), C.blanco, { x, y: 0.95 }));
+      const llama = new THREE.Mesh(G.esf(0.045, 0.8, 1.5, 0.8), new THREE.MeshBasicMaterial({ color: 0xffc94a, toneMapped: false }));
+      llama.position.set(x, 1.14, 0);
+      g.add(llama);
+      llamas.push(llama);
+    }
+    g.add(P(G.cil(0.07, 0.05, 0.18, 12), C.celeste, { y: 0.9 }));
+    g.add(P(G.esf(0.08), C.fresa, { y: 1.08 }));
+    for (const x of [-0.6, 0.6]) g.add(P(G.cil(0.2, 0.2, 0.02, 20), C.blanco, { x: x * 0.5, y: 0.83, z: 0.2 }));
+    return { grupo: g, llamas };
+  },
+  // Hamaca con dos postes: se mece solita (y caben dos).
+  hamaca() {
+    const g = new THREE.Group();
+    for (const x of [-0.92, 0.92]) {
+      g.add(P(G.cubo(0.08, 1.3, 0.08), C.madera, { x, y: 0.65, z: -0.22, rz: x > 0 ? -0.08 : 0.08 }));
+      g.add(P(G.cubo(0.08, 1.3, 0.08), C.madera, { x, y: 0.65, z: 0.22, rz: x > 0 ? -0.08 : 0.08 }));
+      g.add(P(G.cubo(0.08, 0.08, 0.55), C.madera, { x: x * 0.96, y: 1.28 }));
+    }
+    const columpio = new THREE.Group();
+    columpio.position.y = 1.25;
+    for (let i = 0; i < 7; i += 1) {
+      const x = -0.75 + i * 0.25;
+      const y = -0.62 - Math.sin((i / 6) * Math.PI) * 0.16;
+      columpio.add(P(G.caja(0.27, 0.06, 0.62, 0.02), i % 2 ? C.menta : C.blanco, { x, y, rz: (i - 3) * -0.05 }));
+    }
+    for (const x of [-0.85, 0.85]) columpio.add(P(G.cil(0.012, 0.012, 0.62, 6), C.crema, { x, y: -0.31, sinContorno: true }));
+    g.add(columpio);
+    return { grupo: g, asientos: [[-0.38, 0.5, 0], [0.38, 0.5, 0]], columpio };
+  },
+  // Telescopio sobre su trípode, apuntando al cielo.
+  telescopio() {
+    const g = new THREE.Group();
+    for (let i = 0; i < 3; i += 1) {
+      const a = (i / 3) * Math.PI * 2;
+      g.add(P(G.cil(0.025, 0.025, 0.95, 6), C.maderaOscura, { x: Math.cos(a) * 0.18, y: 0.45, z: Math.sin(a) * 0.18, rx: Math.sin(a) * 0.25, rz: -Math.cos(a) * 0.25 }));
+    }
+    const tubo = new THREE.Group();
+    tubo.position.y = 0.95;
+    tubo.add(P(G.cil(0.09, 0.07, 0.8, 16), C.lavanda, { rz: Math.PI / 2 - 0.6 }));
+    tubo.add(P(G.cil(0.1, 0.1, 0.06, 16), C.sol, { x: 0.33, y: 0.22, rz: Math.PI / 2 - 0.6 }));
+    g.add(tubo);
+    return { grupo: g, tubo };
+  },
+  // Arbolito de Navidad con bolitas, estrella y lucecitas que titilan.
+  arbol_navidad() {
+    const g = new THREE.Group();
+    g.add(P(G.cil(0.22, 0.26, 0.24, 14), C.fresa, { y: 0.12 }));
+    g.add(P(G.cil(0.06, 0.06, 0.2, 8), C.maderaOscura, { y: 0.3 }));
+    for (const [y, r, h] of [[0.6, 0.48, 0.6], [0.98, 0.38, 0.52], [1.32, 0.27, 0.44]]) g.add(P(G.cono(r, h), C.verdeOscuro, { y }));
+    g.add(P(G.esf(0.09, 1, 1, 0.5), C.sol, { y: 1.62 }));
+    const colores = [C.rojo, C.celeste, C.sol, C.rosa, C.lavanda];
+    for (let i = 0; i < 9; i += 1) {
+      const a = i * 2.4;
+      const y = 0.45 + (i / 9) * 0.95;
+      const r = 0.42 - (i / 9) * 0.26;
+      g.add(P(G.esf(0.05), colores[i % colores.length], { x: Math.cos(a) * r, y, z: Math.sin(a) * r }));
+    }
+    const focos = [];
+    for (let i = 0; i < 14; i += 1) {
+      const a = i * 1.7;
+      const y = 0.4 + (i / 14) * 1.05;
+      const r = 0.46 - (i / 14) * 0.3;
+      const f = new THREE.Mesh(G.esf(0.025), new THREE.MeshBasicMaterial({ color: [0xfff3a8, 0xffb3d6, 0xb9e4ff][i % 3], toneMapped: false }));
+      f.position.set(Math.cos(a) * r, y, Math.sin(a) * r);
+      g.add(f);
+      focos.push(f);
+    }
+    for (const [x, z, c] of [[0.32, 0.25, C.celeste], [-0.3, 0.3, C.sol]]) g.add(P(G.caja(0.2, 0.16, 0.2, 0.03), c, { x, y: 0.08, z }));
+    return { grupo: g, focos };
+  },
+  // Cafetera en su muebletito, con dos tacitas.
+  cafetera() {
+    const g = new THREE.Group();
+    g.add(P(G.caja(0.85, 0.7, 0.7, 0.05), C.maderaClara, { y: 0.35 }));
+    g.add(P(G.caja(0.32, 0.42, 0.3, 0.04), C.grisOscuro, { x: -0.12, y: 0.92 }));
+    g.add(P(G.caja(0.34, 0.08, 0.32, 0.03), C.fresa, { x: -0.12, y: 1.16 }));
+    const jarra = new THREE.Mesh(G.cil(0.09, 0.08, 0.16, 14), new THREE.MeshBasicMaterial({ color: 0xbfe2ff, transparent: true, opacity: 0.5, depthWrite: false }));
+    jarra.position.set(-0.12, 0.8, 0.12);
+    g.add(jarra);
+    g.add(P(G.cil(0.07, 0.07, 0.08, 12), 0x6b4429, { x: -0.12, y: 0.77, z: 0.12, sinContorno: true }));
+    for (const [x, c] of [[0.2, C.rosa], [0.32, C.celeste]]) g.add(P(G.cil(0.05, 0.045, 0.09, 12), c, { x, y: 0.75, z: 0.1 }));
+    return { grupo: g };
+  },
+});
+
 // Arma el mueble `tipo` (con `id` para que, por ejemplo, los libros salgan siempre iguales).
 export function construir(tipo, id = 1) {
   const hacer = CONSTRUCTORES[tipo];
@@ -634,7 +753,11 @@ export function animarMueble(m, t) {
   if (m.peces) m.peces.forEach((pez, i) => { const a = t * (0.7 + i * 0.3) + i * 2; pez.position.x = Math.cos(a) * 0.2; pez.position.z = Math.sin(a) * 0.14; pez.rotation.y = -a - Math.PI / 2; });
   if (m.disco && m.sonando) m.disco.rotation.y = t * 3;
   if (m.focos) m.focos.forEach((f, i) => { f.material.opacity = 0.65 + Math.sin(t * 2.4 + i) * 0.35; f.material.transparent = true; });
-  if (m.luz) m.luz.intensity = 1.5 + Math.sin(t * 1.3) * 0.08;
+  if (m.luz) m.luz.intensity = 1.5 + Math.sin(t * 1.3) * 0.08 + (m.fuego ? Math.sin(t * 9) * 0.25 : 0);
+  if (m.fuego) m.fuego.forEach((f, i) => { const k = f.userData.base; f.scale.set(1 + Math.sin(t * 11 + i) * 0.1, 1 + Math.sin(t * 13 + i * 2) * 0.22, 1); f.position.y = 0.3 + 0.2 * k + Math.sin(t * 9 + i) * 0.02; });
+  if (m.llamas) m.llamas.forEach((l, i) => { l.scale.y = 1 + Math.sin(t * 12 + i * 3) * 0.2; l.position.x += Math.sin(t * 7 + i) * 0.0008; });
+  if (m.columpio) m.columpio.rotation.x = Math.sin(t * 1.4) * 0.07;
+  if (m.tubo) m.tubo.rotation.y = Math.sin(t * 0.3) * 0.3;
   if (m.cobija) {
     // Sube suavecito si hay alguien acostado (y "respira" un poquito).
     const meta = (m.durmiendo || 0) > 0 ? m.cobijaAltura.ocupada + Math.sin(t * 1.4) * 0.012 : m.cobijaAltura.vacia;

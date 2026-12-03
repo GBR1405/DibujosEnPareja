@@ -11,10 +11,17 @@
 //
 // Si tocas el piso, tu personaje camina hasta allá (sube o baja la escalera si hace falta);
 // si tocas un mueble, lo usa; si tocas a tu pareja, va a darle un abrazo.
+//
+// La vida en la casa 💞: a veces pasan cosas solas (le regala flores, se ponen a bailar,
+// un besito…), cada uno tiene un deseo del día (sale en una nubecita de pensamiento), hay
+// acciones para mandarles (bailar, besito, regalo) y pueden SALIR de la casa: el cuarto se
+// esconde, aparece el lugar (lugares.js) y los dos actúan un guion cortito.
 
 import * as THREE from '../../vendor/three.js';
 import { construir, construirCuarto, animarMueble, ponerFoto, ajustarContorno, ALTO_PISO } from './muebles3d.js';
 import { crearPersonaje } from './personaje.js';
+import { construirLugar } from './lugares.js';
+import { dibujarConIconos, iconosListos } from '../emoji.js';
 
 const YAW = Math.PI / 4; // la cámara mira desde la esquina (+x, +z)
 const ELEVACION = 0.6;   // radianes sobre el horizonte (~34°)
@@ -34,6 +41,11 @@ const USOS = {
   regar: { pose: 'regar', emojis: ['💧', '🌱'], dura: [4, 6] },
   pintar: { pose: 'regar', emojis: ['🎨', '🖌️'], dura: [7, 11] },
   abrazar: { pose: 'abrazar', emojis: ['🧸', '🥰', '☁️'], dura: [4, 6] },
+  calentarse: { pose: 'mirar', emojis: ['🔥', '☕', '😌', '🧦'], dura: [6, 10] },
+  mirar_cielo: { pose: 'mirar', emojis: ['🔭', '✨', '🌙', '🪐'], dura: [6, 10] },
+  cena: { pose: 'cocinar', emojis: ['🕯️', '🍝', '🍷', '💕'], dura: [7, 11] },
+  adornar: { pose: 'regar', emojis: ['🎄', '⭐', '🎁', '🎅'], dura: [5, 8] },
+  cafe: { pose: 'cocinar', emojis: ['☕', '🫖', '😌'], dura: [4, 7] },
 };
 const EMOJI_DE = { tele: '📺', pecera: '🐠', cuadro: '🖼️', ventana: '☀️', espejo: '🪞', perrito_nube: '☁️', rollitos: '😋' };
 
@@ -59,7 +71,8 @@ export function crearEscena(contenedor, { lado, catalogo, pisos: pisosIniciales 
   const derechaPantalla = new THREE.Vector3(Math.cos(YAW), 0, -Math.sin(YAW));
   const haciaCamara = new THREE.Vector3(Math.sin(YAW), 0, Math.cos(YAW));
 
-  escena.add(new THREE.HemisphereLight(0xfff6ea, 0xcfc6f3, 1.35));
+  const cieloLuz = new THREE.HemisphereLight(0xfff6ea, 0xcfc6f3, 1.35);
+  escena.add(cieloLuz);
   const sol = new THREE.DirectionalLight(0xfff0dc, 1.7);
   sol.castShadow = true;
   sol.shadow.mapSize.set(1024, 1024);
@@ -342,7 +355,7 @@ export function crearEscena(contenedor, { lado, catalogo, pisos: pisosIniciales 
     muneco.raiz.position.copy(lugar || centroDe(azar(libres.length ? libres : casillasLibres(0)) || { p: 0, x: 1, z: 1 }));
     muneco.animo.desanimado = Boolean(animo.pospuso);
     escena.add(muneco.raiz);
-    const p = { id: cuenta.id, muneco, estado: 'pensando', espera: 0.8 + Math.random() * 2, puntos: null, usando: null, animo, quieto: 0, vel: 0 };
+    const p = { id: cuenta.id, muneco, estado: 'pensando', espera: 0.8 + Math.random() * 2, puntos: null, usando: null, animo, quieto: 0, vel: 0, deseo: (typeof deseosDeHoy !== 'undefined' && deseosDeHoy[cuenta.id]) || null };
     personajes.push(p);
     return p;
   }
@@ -588,7 +601,7 @@ export function crearEscena(contenedor, { lado, catalogo, pisos: pisosIniciales 
     return enEscalera(c.x, c.z) || (pos.y > 0.05 && Math.abs(pos.y - ALTO_PISO) > 0.05);
   };
 
-  function abrazar(a, b) {
+  function abrazar(a, b, estilo = null) {
     const nada = () => { a.estado = 'pensando'; a.espera = 1; };
     if (!b || ocupado(b) || ocupado(a)) { nada(); return; }
     const pa = a.muneco.raiz.position.clone();
@@ -610,9 +623,103 @@ export function crearEscena(contenedor, { lado, catalogo, pisos: pisosIniciales 
       const meta = largo > 0.17 ? desde.clone().add(hacia.multiplyScalar((largo - 0.17) / largo)) : desde.clone();
       x.muneco.saltarA(meta, { dur: 0.3, arco: 0.06 });
     }
-    a.muneco.decir('❤️', 2.6);
-    setTimeout(() => b.muneco.decir(azar(['🥰', '💕', '💛']), 2.4), 450);
-    setTimeout(() => corazones(medio.clone().add(new THREE.Vector3(0, 1.9, 0)), 7), 300);
+    a.muneco.decir(estilo ? estilo.a : '❤️', 2.6);
+    setTimeout(() => b.muneco.decir(estilo ? estilo.b : azar(['🥰', '💕', '💛']), 2.4), 450);
+    setTimeout(() => corazones(medio.clone().add(new THREE.Vector3(0, 1.9, 0)), estilo ? 11 : 7, estilo ? estilo.corazones : undefined), 300);
+  }
+
+  // ================================================================ la vida en la casa
+  // Camina hasta quedar al ladito de `otro` y luego hace `despues`.
+  function irJunto(p, otro, despues) {
+    const c = casillaDe(otro.muneco.raiz.position);
+    const al = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]].map(([dx, dz]) => ({ p: c.p, x: c.x + dx, z: c.z + dz })).filter((n) => libre(n.p, n.x, n.z));
+    const desde = casillaDe(p.muneco.raiz.position);
+    al.sort((a, b) => Math.hypot(a.x - desde.x, a.z - desde.z) - Math.hypot(b.x - desde.x, b.z - desde.z));
+    if (!al.length) return false;
+    otro.espera = Math.max(otro.espera || 0, 8);
+    return caminarA(p, al[0], despues);
+  }
+  // Los dos bailan un ratito, juntitos.
+  function bailarJuntos(a, b) {
+    for (const x of [a, b]) {
+      if (!x || ocupado(x)) continue;
+      x.estado = 'usando';
+      x.usando = { hasta: 7, cada: 2.2, uso: USOS.bailar };
+      x.muneco.ponerPose('bailar');
+      x.muneco.decir(azar(['🎶', '💃', '🕺']), 2);
+    }
+    if (a && b) { mirarA(a, b.muneco.raiz.position); mirarA(b, a.muneco.raiz.position); }
+    setTimeout(() => corazones((a || b).muneco.raiz.position.clone().add(new THREE.Vector3(0, 2, 0)), 6, ['🎵', '💕', '✨']), 1200);
+  }
+  function regalar(a, b, emoji = '🎁') {
+    a.muneco.decir(emoji, 2.4);
+    mirarA(a, b.muneco.raiz.position);
+    mirarA(b, a.muneco.raiz.position);
+    setTimeout(() => { b.muneco.decir(azar(['😍', '🥹', '🥰']), 2.4); b.muneco.hacerGesto('saltito'); }, 1100);
+    setTimeout(() => corazones(b.muneco.raiz.position.clone().add(new THREE.Vector3(0, 2, 0)), 7, [emoji, '✨', '💝']), 1300);
+    a.estado = 'pensando';
+    a.espera = 3;
+  }
+  // Lo que pasa solito de vez en cuando (y se cuenta arriba de la casa).
+  let alEvento = () => {};
+  let ultimoEvento = performance.now();
+  function eventoRomance(p, otro) {
+    if (!otro || ocupado(otro) || ocupado(p) || enLaEscalera(p) || enLaEscalera(otro)) return false;
+    if (Math.abs(p.muneco.raiz.position.y - otro.muneco.raiz.position.y) > 0.3) return false;
+    const A = p.muneco.nombre;
+    const B = otro.muneco.nombre;
+    const tipo = azar(['flores', 'baile', 'sonrojo', 'besito', 'almohadas', 'chocolate']);
+    let ok = false;
+    if (tipo === 'flores') ok = irJunto(p, otro, () => { regalar(p, otro, '💐'); alEvento(`💐 ¡${A} le trajo flores a ${B}!`); });
+    else if (tipo === 'chocolate') ok = irJunto(p, otro, () => { regalar(p, otro, '🍫'); alEvento(`🍫 ${A} compartió su chocolate con ${B}`); });
+    else if (tipo === 'baile') ok = irJunto(p, otro, () => { bailarJuntos(p, otro); alEvento(`💃 ${A} y ${B} se pusieron a bailar`); });
+    else if (tipo === 'besito') ok = irJunto(p, otro, () => { abrazar(p, otro, { a: '😘', b: '😚', corazones: ['💋', '💗', '💕', '💖'] }); alEvento(`😘 ¡${A} le dio un besito a ${B}!`); });
+    else if (tipo === 'almohadas') {
+      ok = irJunto(p, otro, () => {
+        alEvento(`🪶 ¡Guerra de almohadas entre ${A} y ${B}!`);
+        p.muneco.decir('💢', 1.4); otro.muneco.decir('💢', 1.4);
+        p.muneco.hacerGesto('saltito'); setTimeout(() => otro.muneco.hacerGesto('saltito'), 300);
+        setTimeout(() => { p.muneco.decir('😂', 1.6); otro.muneco.decir('🤣', 1.6); }, 1500);
+        setTimeout(() => abrazar(p, otro), 2800);
+        p.estado = 'pensando'; p.espera = 4;
+      });
+    } else {
+      // se sonroja
+      p.muneco.decir('😳', 1.6);
+      mirarA(p, otro.muneco.raiz.position);
+      setTimeout(() => p.muneco.decir('💗', 2), 1700);
+      setTimeout(() => { otro.muneco.decir('😊', 2); mirarA(otro, p.muneco.raiz.position); }, 2200);
+      alEvento(`😳 ${A} se sonrojó al ver a ${B}`);
+      p.espera = 4;
+      ok = true;
+    }
+    if (ok) ultimoEvento = performance.now();
+    return ok;
+  }
+  // Las acciones que se mandan desde la app (tocando a tu personaje, o un deseo).
+  function accion(id, tipo) {
+    const p = personaje(id);
+    const otro = p && otroDe(p);
+    if (!p || salida) return false;
+    const hacer = () => {
+      if (tipo === 'saludar') { p.muneco.hacerGesto('saludar'); p.muneco.decir('👋', 1.6); return true; }
+      if (!otro) return false;
+      if (tipo === 'abrazo') return irJunto(p, otro, () => abrazar(p, otro));
+      if (tipo === 'besito') return irJunto(p, otro, () => abrazar(p, otro, { a: '😘', b: '😚', corazones: ['💋', '💗', '💕', '💖'] }));
+      if (tipo === 'regalo') return irJunto(p, otro, () => regalar(p, otro, azar(['🎁', '💐', '🧸', '🍫'])));
+      if (tipo === 'bailar') return irJunto(p, otro, () => bailarJuntos(p, otro));
+      return false;
+    };
+    const soltarOtro = otro && otro.usando && !otro.usando.abrazo && tipo !== 'saludar';
+    const seguir = () => { if (soltarOtro) soltar(otro, { despues: () => { if (!hacer()) p.muneco.decir('🤔', 1.4); } }); else if (!hacer()) p.muneco.decir('🤔', 1.4); };
+    if (p.usando) soltar(p, { despues: seguir }); else seguir();
+    return true;
+  }
+  // El deseo del día de cada quien (sale de vez en cuando en una nubecita).
+  let deseosDeHoy = {};
+  function ponerDeseos(mapa) {
+    deseosDeHoy = mapa || {};
+    for (const p of personajes) p.deseo = deseosDeHoy[p.id] || null;
   }
 
   // ---- una cita: los dos sentados juntos en el mismo sofá
@@ -666,6 +773,10 @@ export function crearEscena(contenedor, { lado, catalogo, pisos: pisosIniciales 
       const sofa = usables.find((e) => e.obj.asientos && e.obj.asientos.length >= 2 && !personajes.some((x) => x.usando?.entrada === e));
       if (sofa && cita(p, otro, sofa)) return;
     }
+    // a veces pasa algo bonito solito (no más de uno cada 40 s)
+    if (otro && r < 0.3 && performance.now() - ultimoEvento > 40000 && eventoRomance(p, otro)) return;
+    // su deseo del día, en una nubecita
+    if (p.deseo && r < 0.3) { m.decir(`💭${p.deseo}`, 2.6); p.espera = 3; return; }
     // un gesto ahí mismo
     if (r < 0.38) {
       const gesto = azar(m.animo.desanimado ? ['bostezo', 'mirarAlrededor'] : ['estirarse', 'mirarAlrededor', 'saltito', 'bostezo', 'aplaudir']);
@@ -705,6 +816,8 @@ export function crearEscena(contenedor, { lado, catalogo, pisos: pisosIniciales 
       case 'usando':
       case 'abrazo': {
         const u = p.usando;
+        // (si ya lo soltaron para hacer otra cosa, vuelve a pensar)
+        if (!u) { p.estado = 'pensando'; p.espera = 0.4; m.animar(dt); return; }
         u.hasta -= dt;
         u.cada -= dt;
         if (u.uso && u.cada <= 0) {
@@ -740,12 +853,16 @@ export function crearEscena(contenedor, { lado, catalogo, pisos: pisosIniciales 
       c.width = 64;
       c.height = 64;
       const x = c.getContext('2d');
-      x.font = "52px 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif";
-      x.textAlign = 'center';
-      x.textBaseline = 'middle';
-      x.fillText(e, 32, 36);
+      const pintar = () => {
+        x.clearRect(0, 0, 64, 64);
+        x.font = "52px 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif";
+        x.textAlign = 'center';
+        x.textBaseline = 'middle';
+        return dibujarConIconos(x, e, 32, 34, 52);
+      };
       const t = new THREE.CanvasTexture(c);
       t.colorSpace = THREE.SRGBColorSpace;
+      if (!pintar()) iconosListos(e).then(() => { pintar(); t.needsUpdate = true; });
       texturas.set(e, t);
     }
     return texturas.get(e);
@@ -849,6 +966,136 @@ export function crearEscena(contenedor, { lado, catalogo, pisos: pisosIniciales 
     return { x: ((punto.x + 1) / 2) * contenedor.clientWidth, y: ((1 - punto.y) / 2) * contenedor.clientHeight };
   }
 
+  // ================================================================ las salidas 🚪
+  // El cuarto se esconde, aparece el lugar y los personajes actúan su guion. Al terminar
+  // (o si tocan "Volver a casa"), todo vuelve como estaba.
+  let salida = null;
+  function limpiarUso(p) {
+    const u = p.usando;
+    p.usando = null;
+    if (u && u.entrada) {
+      if (u.entrada.obj.disco && !personajes.some((x) => x !== p && x.usando?.entrada === u.entrada)) u.entrada.obj.sonando = false;
+      if (u.acostado) u.entrada.obj.durmiendo = Math.max(0, (u.entrada.obj.durmiendo || 1) - 1);
+    }
+    p.muneco.acostar(null);
+    p.muneco.ponerPose('quieto');
+    p.alLlegar = null; p.pendiente = null; p.puntos = null; p.camino = null; p.vel = 0;
+  }
+  function moverEnSalida(p, dt) {
+    const m = p.muneco;
+    const meta = salida.actores.get(p.id);
+    if (m.viajando || !meta) { m.animar(dt); return; }
+    const pos = m.raiz.position;
+    const dx = meta.x - pos.x;
+    const dz = meta.z - pos.z;
+    const d = Math.hypot(dx, dz);
+    if (d < 0.03 || salida.cancelado) { salida.actores.delete(p.id); meta.ok(); m.animar(dt); return; }
+    const paso = Math.min(d, meta.vel * dt * Math.min(1, 0.3 + d * 1.6));
+    pos.x += (dx / d) * paso;
+    pos.z += (dz / d) * paso;
+    pos.y = 0;
+    mirarHaciaDir(p, new THREE.Vector3(dx / d, 0, dz / d));
+    m.animar(dt, { avance: paso });
+  }
+  async function salir(id, { orden = personajes.map((p) => p.id), alNarrar = () => {} } = {}) {
+    if (salida || personajes.length < 2) return false;
+    const lugar = construirLugar(id);
+    if (!lugar) return false;
+    const pisoAntes = activo;
+    for (const p of personajes) { limpiarUso(p); p.estado = 'salida'; }
+    verPiso(0);
+    if (cuarto) cuarto.grupo.visible = false;
+    capas.forEach((c) => { c.visible = false; });
+    rejilla.visible = false;
+    marcas.clear();
+    escena.add(lugar.grupo);
+    contenedor.dataset.lugar = id;
+    const luzAntes = { sol: sol.intensity, cielo: cieloLuz.intensity, color: cieloLuz.color.getHex() };
+    const ponerNoche = () => { sol.intensity = 0.55; cieloLuz.intensity = 0.85; cieloLuz.color.set(0xbcb8ff); };
+    if (lugar.noche) ponerNoche();
+    salida = { id, lugar, actores: new Map(), cancelado: false };
+    const yo = salida;
+    const [qa, qb] = orden;
+    personajes.forEach((p) => {
+      const i = p.id === qa ? 0 : 1;
+      const [x, z] = lugar.entrada[i];
+      p.muneco.raiz.position.set(x, 0, z);
+      p.muneco.deFrente();
+      p.muneco.raiz.visible = true;
+    });
+    const act = (q) => personajes.find((p) => p.id === q);
+    const vivo = () => salida === yo && !yo.cancelado;
+    const guion = {
+      a: qa, b: qb, A: act(qa).muneco.nombre, B: act(qb).muneco.nombre,
+      vivo,
+      narrar: (t) => { if (vivo()) alNarrar(t); },
+      esperar: (seg) => new Promise((ok) => {
+        const fin = performance.now() + seg * 1000;
+        const mirar = () => { if (!vivo() || performance.now() >= fin) ok(); else setTimeout(mirar, 80); };
+        mirar();
+      }),
+      ir: (q, x, z, vel = 1.3) => new Promise((ok) => { if (!vivo() || !act(q)) { ok(); return; } yo.actores.set(q, { x, z, vel, ok }); }),
+      saltar: (q, [x, y, z], arco = 0.42) => new Promise((ok) => {
+        const p = act(q);
+        if (!vivo() || !p) { ok(); return; }
+        p.muneco.saltarA(new THREE.Vector3(x, y, z), { dur: 0.45, arco, alFin: ok });
+      }),
+      pose: (q, n) => { if (vivo()) act(q)?.muneco.ponerPose(n); },
+      decir: (q, t, seg) => { if (vivo()) act(q)?.muneco.decir(t, seg); },
+      gesto: (q, g) => { if (vivo()) act(q)?.muneco.hacerGesto(g); },
+      mirar: (q, x, z) => {
+        const p = act(q);
+        if (!p || !vivo()) return;
+        const v = new THREE.Vector3(x - p.muneco.raiz.position.x, 0, z - p.muneco.raiz.position.z);
+        if (v.lengthSq() > 1e-6) mirarHaciaDir(p, v.normalize());
+      },
+      deFrente: (q) => act(q)?.muneco.deFrente(),
+      acostar: (q, yaw) => { if (vivo() || yaw == null) act(q)?.muneco.acostar(yaw); },
+      subirA: (q, obj) => { const p = act(q); if (p && vivo()) obj.attach(p.muneco.raiz); },
+      bajar: (q) => { const p = act(q); if (p) escena.attach(p.muneco.raiz); },
+      corazones: ([x, y, z], n = 5, emojis) => { if (vivo()) corazones(new THREE.Vector3(x, y, z), n, emojis); },
+      luces: (si) => {
+        if (si) { if (lugar.noche) ponerNoche(); else { sol.intensity = luzAntes.sol; cieloLuz.intensity = luzAntes.cielo; } } else { sol.intensity = 0.2; cieloLuz.intensity = 0.42; }
+      },
+      async juntarse(q1, q2, x, z) {
+        await Promise.all([guion.ir(q1, x - 0.2, z), guion.ir(q2, x + 0.2, z)]);
+        guion.mirar(q1, x + 1, z);
+        guion.mirar(q2, x - 1, z);
+        guion.pose(q1, 'abrazar');
+        guion.pose(q2, 'abrazar');
+      },
+    };
+    try { await lugar.guion(guion); } catch (e) { console.warn('salida', e); }
+    // de vuelta a la casa
+    if (salida === yo) salida = null;
+    yo.cancelado = true;
+    for (const a of yo.actores.values()) a.ok();
+    for (const p of personajes) {
+      escena.attach(p.muneco.raiz);
+      p.muneco.acostar(null);
+      p.muneco.ponerPose('quieto');
+      const libres = casillasLibres(0);
+      const c = azar(libres.length ? libres : [{ p: 0, x: 1, z: 1 }]);
+      p.muneco.raiz.position.copy(centroDe(c));
+      p.estado = 'pensando';
+      p.espera = 0.8 + Math.random() * 1.5;
+    }
+    escena.remove(lugar.grupo);
+    lugar.grupo.traverse((o) => {
+      const mats = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
+      for (const m of mats) if (m.map || m.type === 'MeshBasicMaterial' || m.type === 'PointsMaterial') { if (m.map) m.map.dispose(); m.dispose(); }
+    });
+    sol.intensity = luzAntes.sol;
+    cieloLuz.intensity = luzAntes.cielo;
+    cieloLuz.color.setHex(luzAntes.color);
+    delete contenedor.dataset.lugar;
+    if (cuarto) cuarto.grupo.visible = true;
+    verPiso(pisoAntes);
+    return true;
+  }
+  // "Volver a casa" antes de que termine.
+  function volverACasa() { if (salida) salida.cancelado = true; }
+
   // ================================================================ el bucle
   const reloj = new THREE.Timer();
   let t0 = 0;
@@ -859,10 +1106,15 @@ export function crearEscena(contenedor, { lado, catalogo, pisos: pisosIniciales 
     reloj.update(ahora);
     const dt = Math.min(0.05, reloj.getDelta());
     t0 += dt;
-    for (const p of personajes) {
-      pensar(p, dt);
-      // los de arriba no se ven cuando se mira el primer piso
-      p.muneco.raiz.visible = activo >= 1 || p.muneco.raiz.position.y < ALTO_PISO * 0.6;
+    if (salida) {
+      for (const p of personajes) moverEnSalida(p, dt);
+      salida.lugar.animar(t0, dt);
+    } else {
+      for (const p of personajes) {
+        pensar(p, dt);
+        // los de arriba no se ven cuando se mira el primer piso
+        p.muneco.raiz.visible = activo >= 1 || p.muneco.raiz.position.y < ALTO_PISO * 0.6;
+      }
     }
     for (const e of objetos.values()) {
       if (!e.obj.grupo.parent) continue;
@@ -871,7 +1123,7 @@ export function crearEscena(contenedor, { lado, catalogo, pisos: pisosIniciales 
     }
     if (seleccionado != null && objetos.get(seleccionado)) objetos.get(seleccionado).obj.grupo.scale.setScalar(1.03 + Math.sin(t0 * 6) * 0.015);
     // Si los dos dibujaron hoy, de vez en cuando les salen corazoncitos.
-    if (personajes.length === 2 && personajes.every((p) => p.animo.dibujo) && Math.random() < dt / 25) {
+    if (!salida && personajes.length === 2 && personajes.every((p) => p.animo.dibujo) && Math.random() < dt / 25) {
       const p = azar(personajes);
       if (p.muneco.raiz.visible) corazones(p.muneco.raiz.position.clone().add(new THREE.Vector3(0, 2, 0)), 3, ['✨', '💛']);
     }
@@ -935,6 +1187,8 @@ export function crearEscena(contenedor, { lado, catalogo, pisos: pisosIniciales 
       id: p.id, estado: p.estado, pos: p.muneco.raiz.position.toArray().map((v) => Math.round(v * 100) / 100), puntos: p.puntos && p.puntos.length, pose: p.muneco.pose,
     }));
     window.casaLlamar = (id, casilla) => api.llamar(id, casilla);
+    window.casaAccion = (id, tipo) => accion(id, tipo);
+    window.casaEvento = () => eventoRomance(personajes[0], personajes[1]);
   }
   const api = {
     ponerCuarto,
@@ -985,6 +1239,20 @@ export function crearEscena(contenedor, { lado, catalogo, pisos: pisosIniciales 
       if (p.usando) soltar(p, { despues: ir }); else ir();
       return true;
     },
+    // ---- la vida en la casa
+    accion,
+    ponerDeseos,
+    salir,
+    volverACasa,
+    get enSalida() { return Boolean(salida); },
+    // Dónde está un personaje en la pantalla (para poner su menú encima).
+    pantallaDePersonaje(id) {
+      const p = personaje(id);
+      if (!p) return null;
+      const v = p.muneco.raiz.position.clone().add(new THREE.Vector3(0, 2.1, 0)).project(camara);
+      return { x: ((v.x + 1) / 2) * contenedor.clientWidth, y: ((1 - v.y) / 2) * contenedor.clientHeight };
+    },
+    alEvento: (f) => { alEvento = f; },
     tocarPersonaje(id, texto) {
       const p = personaje(id);
       if (!p) return;

@@ -377,7 +377,7 @@ export function crearDock({ lienzo, area, limites = {} }) {
       boton('deshacer', 'Deshacer', 'deshacer', () => lienzo.deshacer(), 'accion'),
       boton('rehacer', 'Rehacer', 'rehacer', () => lienzo.rehacer(), 'accion'),
       filaPincel,
-      boton('ajustes', 'Ajustes del pincel', 'ajustes', () => abrirPanel('ajustes', panelAjustes, 'Ajustes'), 'accion')),
+      boton('ajustes', '', 'ajustes', () => abrirPanel('ajustes', panelAjustes, 'Ajustes'), 'accion')),
     h('div', { class: 'herramientas' },
       boton('pluma', 'Pincel', 'redondo', () => elegirHerramienta('pluma')),
       !limites.sinBalde && boton('balde', 'Balde', 'balde', () => elegirHerramienta('balde')),

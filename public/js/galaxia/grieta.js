@@ -46,6 +46,8 @@ export function confetiSeguro(confeti, zIndex = 95) {
 // La galaxia sabe si se entró rompiendo la pantalla (para seguir la animación).
 let rotaEn = -1e9;
 export const vieneDeRomper = () => performance.now() - rotaEn < 4000;
+// Para llegar "con todo" desde otra entrada (el despegue de Hoy).
+export function marcarLlegada() { rotaEn = performance.now(); }
 
 // ------------------------------------------------------------------ la red de grietas
 function crearRed(Delaunay, W, H, ox, oy) {

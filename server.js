@@ -5,7 +5,7 @@ const express = require('express');
 
 const config = require('./config');
 const { abrir } = require('./lib/base');
-const { comprimir, comprimirAvatar, comprimirFoto } = require('./lib/imagen');
+const { comprimir, comprimirAvatar, comprimirFoto, comprimirFotito } = require('./lib/imagen');
 const { temaDelDia } = require('./lib/tema-del-dia');
 const { crearAvisos } = require('./lib/avisos');
 const { REACCIONES, reaccionPorId, LARGO_COMENTARIO } = require('./lib/reacciones');
@@ -15,6 +15,7 @@ const { calcularRacha, nivelDeRacha, pospuestoATiempo, limitePospuesto, MOTIVOS 
 const RETOS = require('./lib/retos');
 const JUEGO = require('./lib/reto-juego');
 const CASA = require('./lib/casa');
+const VIDA = require('./lib/vida');
 const { preguntaDelDia, LARGO_RESPUESTA } = require('./lib/preguntas');
 const CARTAS = require('./lib/cartas');
 const GALAXIA = require('./lib/galaxia');
@@ -439,6 +440,8 @@ app.get('/api/yo', async (req, res) => {
     reacciones: REACCIONES,
     largoComentario: LARGO_COMENTARIO,
     novedades: await tocaNovedades(req.yo),
+    // de quién es el rincón de las estrellas (para el botón de Hoy)
+    galaxia: { para: config.galaxia.para },
   });
 });
 
@@ -878,7 +881,53 @@ app.get('/api/casa', async (req, res) => {
       dibujo: terminaron.includes(q),
       pospuso: (pospuestos.find((p) => p.quien === q) || {}).motivo || null,
     }])),
+    vida: await vidaDe(req.hoy),
   });
+});
+
+// ---- la vida en la casa (lib/vida.js): cariño, deseos del día, salidas y eventos
+async function vidaDe(fecha) {
+  const [carino, hechas] = await Promise.all([base.totalCarino(), base.carinoDel(fecha)]);
+  const [a, b] = IDS;
+  const deseo = (q, otra) => ({ ...VIDA.deseoDe(fecha, q, otra), cumplido: hechas.has(`deseo:${fecha}:${q}`) });
+  return {
+    carino,
+    nivel: VIDA.nivelDe(carino),
+    niveles: VIDA.NIVELES,
+    deseos: { [a]: deseo(a, b), [b]: deseo(b, a) },
+    salidas: VIDA.SALIDAS.map((s) => ({ ...s, hoy: hechas.has(`lugar:${fecha}:${s.id}`) })),
+    salidaHoy: hechas.has(`salida:${fecha}`),
+    eventoHoy: hechas.has(`evento:${fecha}`),
+    premios: VIDA.PREMIOS,
+  };
+}
+
+app.post('/api/casa/vida', async (req, res) => {
+  const { tipo, id, quien } = req.body || {};
+  const fecha = req.hoy;
+  const P = VIDA.PREMIOS;
+  const carino = [];
+  const monedas = [];
+  if (tipo === 'deseo') {
+    if (!IDS.includes(quien)) return res.status(400).json({ error: 'quien_invalido' });
+    const deseo = VIDA.deseoDe(fecha, quien, parejaDe(quien));
+    if (deseo.id !== id) return res.status(400).json({ error: 'deseo_invalido' });
+    carino.push({ clave: `deseo:${fecha}:${quien}`, fecha, puntos: P.deseo.carino, motivo: 'deseo' });
+    monedas.push({ clave: `vida:deseo:${fecha}:${quien}`, quien: req.yo, cantidad: P.deseo.monedas, motivo: 'deseo' });
+  } else if (tipo === 'salida') {
+    if (!VIDA.salidaDe(id)) return res.status(400).json({ error: 'salida_invalida' });
+    carino.push({ clave: `salida:${fecha}`, fecha, puntos: P.salida.carino, motivo: 'salida' });
+    carino.push({ clave: `lugar:${fecha}:${id}`, fecha, puntos: P.lugar.carino, motivo: 'salida' });
+    monedas.push({ clave: `vida:salida:${fecha}`, quien: req.yo, cantidad: P.salida.monedas, motivo: 'salida' });
+  } else if (tipo === 'evento') {
+    carino.push({ clave: `evento:${fecha}`, fecha, puntos: P.evento.carino, motivo: 'evento' });
+  } else {
+    return res.status(400).json({ error: 'tipo_invalido' });
+  }
+  const antes = VIDA.nivelDe(await base.totalCarino()).nivel;
+  const [masCarino, masMonedas] = await Promise.all([base.sumarCarino(carino), base.sumarMonedas(monedas)]);
+  const vida = await vidaDe(fecha);
+  return res.json({ ok: true, ganado: { carino: masCarino, monedas: masMonedas }, subioDeNivel: vida.nivel.nivel > antes, vida, monedas: await base.saldo() });
 });
 
 app.post('/api/casa/comprar', async (req, res) => {
@@ -1215,6 +1264,55 @@ app.get('/api/galaxia/momento/:quien', async (req, res) => {
   if (quien !== req.yo) await base.verMomento(quien);
   res.set({ 'Content-Type': m.mime, 'Cache-Control': 'private, no-store' });
   return res.send(m.datos);
+});
+
+// ---------------------------------------------------------------- modo en línea
+// La app "late" cada tanto (más seguido si los dos están conectados y jugando, nada si
+// está escondida) y en cada latido se entera de cómo está la pareja y recibe lo que le
+// mandó. Así es una sola petición liviana, sin conexiones abiertas.
+const EN_LINEA_MS = 75000; // sin latir en este rato = se fue
+const ESTADOS = new Set(['app', 'dibujando', 'fuera']);
+const REACCIONES_RAPIDAS = ['❤️', '🥰', '😘', '🤗', '😂', '🥺', '🌟', '🔥', '👀', '💐'];
+const FOTITO_CADA_MS = 3 * 60000;
+const enLinea = (p) => Boolean(p) && p.estado !== 'fuera' && Date.now() - Date.parse(p.visto) < EN_LINEA_MS;
+
+app.post('/api/presencia', async (req, res) => {
+  const estado = ESTADOS.has(req.body?.estado) ? req.body.estado : 'app';
+  const r = await base.latido({ quien: req.yo, otra: parejaDe(req.yo), estado });
+  const mia = estado === 'fuera' ? null : await base.presenciaDe(req.yo);
+  const espera = mia && mia.imagen ? Math.max(0, FOTITO_CADA_MS - (Date.now() - Date.parse(mia.imagen))) : 0;
+  res.set('Cache-Control', 'no-store');
+  res.json({
+    pareja: { enLinea: enLinea(r.pareja), estado: enLinea(r.pareja) ? r.pareja.estado : 'fuera' },
+    senales: r.senales.map((s) => ({ id: s.id, tipo: s.tipo, texto: s.texto, imagen: s.imagen ? `data:image/webp;base64,${s.imagen.toString('base64')}` : null })),
+    fotito: Math.ceil(espera / 1000), // segundos para poder mandar otra fotito
+    reacciones: REACCIONES_RAPIDAS,
+  });
+});
+
+app.post('/api/senal', async (req, res) => {
+  const { tipo } = req.body || {};
+  const otra = parejaDe(req.yo);
+  if (!enLinea(await base.presenciaDe(otra))) return res.status(409).json({ error: 'no_esta' });
+  if (tipo === 'reaccion') {
+    if (!REACCIONES_RAPIDAS.includes(req.body.texto)) return res.status(400).json({ error: 'reaccion_invalida' });
+    await base.crearSenal({ de: req.yo, para: otra, tipo, texto: req.body.texto });
+  } else if (tipo === 'mensaje') {
+    const texto = leerTexto(req.body.texto, 80);
+    if (!texto) return res.status(400).json({ error: 'texto_invalido' });
+    await base.crearSenal({ de: req.yo, para: otra, tipo, texto });
+  } else if (tipo === 'imagen') {
+    const mia = await base.presenciaDe(req.yo);
+    const espera = mia && mia.imagen ? FOTITO_CADA_MS - (Date.now() - Date.parse(mia.imagen)) : 0;
+    if (espera > 0) return res.status(429).json({ error: 'espera', segundos: Math.ceil(espera / 1000) });
+    const buffer = leerDataUrl(req.body.imagen);
+    const fotito = buffer && await comprimirFotito(buffer);
+    if (!fotito) return res.status(400).json({ error: 'imagen_invalida' });
+    await base.crearSenal({ de: req.yo, para: otra, tipo, imagen: fotito });
+  } else {
+    return res.status(400).json({ error: 'tipo_invalido' });
+  }
+  return res.json({ ok: true });
 });
 
 // Lo que se recuerda de la galaxia: { clave, valor } (ver lib/galaxia.js).
