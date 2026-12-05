@@ -10,9 +10,16 @@
 //   ⭐ Álbum de stickers     cada día cae una estrella dorada: si la atrapas, sticker (album.js)
 //   🌱 Nuestra plantita      una planta de los dos: se riega cada día y crece (jardin.js)
 //   ⏳ Momentos              una foto o nota de voz que dura 24 horas (momento.js).
-//                            DESACTIVADO por ahora (MOMENTOS_ACTIVO): el relojito sigue en
-//                            el cielo, pero dormido. La primera vez que se entra después,
-//                            una animación de cine muestra cómo "se detiene el tiempo".
+//                            Está dormido (de piedra) hasta que la dueña decida: cada vez
+//                            que entra, sale Lumi, el hada del tiempo (hada.js), con su
+//                            canción; le cuenta cómo funciona, cómo dar permiso a las fotos
+//                            y al micrófono en iPhone/iPad, y le pregunta si lo despierta.
+//                            Sí → sube una foto y el reloj recupera el color. No → se rompe
+//                            en pedacitos y ya no aparece (para nadie). Si cierra antes de
+//                            contestar, el hada vuelve a salir la próxima vez. Para la otra
+//                            persona está prendido (para que lo pruebe), salvo que la dueña
+//                            lo elimine. Con ?hada en la dirección se ve el hada de ensayo
+//                            (sin guardar nada); con ?drama, la animación de cuando se durmió.
 //
 // La primera vez, Estelita da la bienvenida. La música (public/galaxia/musica.mp3) suena
 // mientras estés aquí.
@@ -22,15 +29,14 @@ import { h, aviso, svg } from '../ui.js';
 import { app, navegar, cargarImagen } from '../comun.js';
 import { vieneDeRomper } from './grieta.js';
 import * as sonido from './sonido.js';
-import { bienvenida, dichos, INICIO, JARDIN, CANCIONES } from './textos.js';
+import { bienvenida, dichos, INICIO, JARDIN, CANCIONES, HADA } from './textos.js';
 import { resumenJardin } from './jardin.js';
 import { hayNuevo } from './momento.js';
+import { aparecerHada, hadaSvg, preguntar, guiaPermisos, fotoParaDespertar, NOMBRE_HADA } from './hada.js';
 import { animacionDeInicio } from './inicio.js';
 import { ponerRaiz, dialogo, burbujaEn, chispitas, elegir, esperar, granoDePelicula, azar } from './marco.js';
 
 const PLANETAS = ['recuerdos', 'frasco', 'constelaciones', 'jardin', 'saltitos', 'album', 'momento'];
-// Momentos no se usa: se queda en el cielo, dormido (ponlo en true para volver a prenderlo).
-const MOMENTOS_ACTIVO = false;
 const NOMBRES = {
   recuerdos: ['📖', 'Nuestra historia'],
   frasco: ['🫙', 'Frasco de estrellitas'],
@@ -94,22 +100,50 @@ export async function pantallaGalaxia(cont, vigente) {
   };
   const rota = vieneDeRomper();
   document.body.classList.add('en-galaxia');
+  const parametros = new URLSearchParams(location.search);
+  const ensayoHada = parametros.has('hada'); // ver el hada sin guardar nada
+
+  // Momentos: 'dormido' (sale el hada), 'aceptado' (dijo que sí; falta su fotito),
+  // 'despierto' o 'eliminado'. Manda lo que decide la dueña del rincón; para la otra
+  // persona está prendido (para que lo pruebe), salvo que la dueña lo elimine.
+  function estadoMomentos() {
+    if (datos.momentosDuena === 'eliminado' || (estado.esSuya && datos.datos.momentos === 'eliminado')) return 'eliminado';
+    if (!estado.esSuya) return 'despierto';
+    return datos.datos.momentos || 'dormido';
+  }
+  const momentoActivo = () => estadoMomentos() === 'despierto';
 
   // ---------------------------------------------------------------- lo de HTML
   const etiquetas = {};
   const cuentaAlbum = h('span', { class: 'gx-etiqueta-cuenta' });
   const gotaJardin = h('span', { class: 'gx-etiqueta-cuenta gx-etiqueta-gota', 'aria-label': 'Todavía no la riegas hoy' }, '💧');
-  const nuevoMomento = MOMENTOS_ACTIVO
-    ? h('span', { class: 'gx-etiqueta-cuenta gx-etiqueta-nuevo' }, 'nuevo')
-    : h('span', { class: 'gx-etiqueta-cuenta gx-etiqueta-dormido', 'aria-label': 'dormido' }, '💤');
+  const marcaMomento = h('span', { class: 'gx-etiqueta-cuenta' });
   const capaEtiquetas = h('div', { class: 'gx-etiquetas' }, PLANETAS.map((id) => {
     const [emoji, nombre] = NOMBRES[id];
-    const b = h('button', { type: 'button', class: `gx-etiqueta gx-etiqueta-${id}${id === 'momento' && !MOMENTOS_ACTIVO ? ' dormida' : ''}`, onclick: () => abrir(id) },
+    const b = h('button', { type: 'button', class: `gx-etiqueta gx-etiqueta-${id}`, onclick: () => abrir(id) },
       h('span', { class: 'gx-etiqueta-emoji', 'aria-hidden': 'true' }, emoji), h('span', { class: 'gx-etiqueta-nombre' }, nombre),
-      id === 'album' && cuentaAlbum, id === 'jardin' && gotaJardin, id === 'momento' && nuevoMomento);
+      id === 'album' && cuentaAlbum, id === 'jardin' && gotaJardin, id === 'momento' && marcaMomento);
     etiquetas[id] = b;
     return b;
   }));
+  // la etiqueta de Momentos: dormida (💤), prendida (con "nuevo" si hay algo) o ya no está
+  function pintarMomentos() {
+    const e = estadoMomentos();
+    const b = etiquetas.momento;
+    if (e === 'eliminado') { b.remove(); return; }
+    b.classList.toggle('dormida', e !== 'despierto');
+    if (e === 'despierto') {
+      marcaMomento.className = 'gx-etiqueta-cuenta gx-etiqueta-nuevo';
+      marcaMomento.textContent = 'nuevo';
+      marcaMomento.removeAttribute('aria-label');
+      marcaMomento.hidden = !hayNuevo(datos.momentos, yo.id);
+    } else {
+      marcaMomento.className = 'gx-etiqueta-cuenta gx-etiqueta-dormido';
+      marcaMomento.textContent = '💤';
+      marcaMomento.setAttribute('aria-label', 'dormido');
+      marcaMomento.hidden = false;
+    }
+  }
   const botonSonido = h('button', { type: 'button', class: 'gx-redondo gx-sonido', onclick: () => alternarSonido() });
   const pintarSonido = () => {
     const mudo = sonido.estaSilenciado();
@@ -212,7 +246,7 @@ export async function pantallaGalaxia(cont, vigente) {
     cuentaAlbum.textContent = `${datos.stickers.length}/${datos.totalStickers}`;
     // la gotita: todavía no la riegas hoy
     gotaJardin.hidden = datos.jardin.riegos.some((r) => r.fecha === datos.hoy && r.quien === yo.id);
-    if (MOMENTOS_ACTIVO) nuevoMomento.hidden = !hayNuevo(datos.momentos, yo.id);
+    pintarMomentos();
   }
   pintarCuenta();
 
@@ -235,7 +269,7 @@ export async function pantallaGalaxia(cont, vigente) {
     pintarCuenta();
     if (cielo) cielo.ponerConstelaciones(datos.datos.constelaciones || [], { nueva: constelacion });
     if (cielo) cielo.ponerJardin(resumenJardin(datos.jardin.riegos, datos.hoy));
-    if (cielo && MOMENTOS_ACTIVO) cielo.ponerMomento({ nuevo: hayNuevo(datos.momentos, yo.id) });
+    if (cielo && momentoActivo()) cielo.ponerMomento({ nuevo: hayNuevo(datos.momentos, yo.id) });
     ponerBurbujas();
   }
 
@@ -244,12 +278,10 @@ export async function pantallaGalaxia(cont, vigente) {
   async function abrir(id, extra = {}) {
     // (no mientras pasa el mensaje de inicio o Estelita está hablando)
     if (abierto || !vigente() || raizEl.querySelector('.gx-inicio, .gx-dialogo, .gx-cine')) return;
-    if (id === 'momento' && !MOMENTOS_ACTIVO) {
-      // dormido: solo se mueve un poquito y lo dice
-      if (cielo) cielo.saltar('momento');
-      const { x, y } = cielo ? cielo.pantallaDe('momento') : { x: window.innerWidth / 2, y: window.innerHeight / 2 };
-      burbujaEn(x, y - 30, 'Shhh… Momentos está dormido 💤', { ms: 2400 });
-      sonido.campanita(1, { volumen: 0.1, duracion: 2.6 });
+    if (id === 'momento' && estadoMomentos() === 'eliminado') return;
+    if (id === 'momento' && !momentoActivo()) {
+      // dormido: sale el hada (o, si ya dijo que sí, le pide su fotito)
+      hadaMomentos();
       return;
     }
     abierto = id;
@@ -374,6 +406,146 @@ export async function pantallaGalaxia(cont, vigente) {
     setTimeout(() => cine.remove(), 1200);
   }
 
+  // ---------------------------------------------------------------- 🧚 el hada de Momentos
+  let conHada = false;
+  const guardarMomentos = (valor) => {
+    if (ensayoHada) return;
+    datos.datos.momentos = valor;
+    api.datoGalaxia('momentos', valor).catch(() => {});
+  };
+  async function hadaMomentos() {
+    if (conHada || !vigente()) return;
+    conHada = true;
+    esconderPie();
+    raizEl.classList.add('con-hada');
+    // de ensayo (o para quien ya lo tenía prendido), el reloj se duerme un ratito
+    const estabaPrendido = momentoActivo();
+    if (cielo && estabaPrendido) cielo.dormirReloj();
+    sonido.tocarCancion('musica-1.mp3');
+    if (cielo) cielo.saltar('momento');
+    const hada = aparecerHada({ desde: cielo ? cielo.pantallaDe('momento') : null });
+    const decir = (lineas) => dialogo(lineas, { quien: NOMBRE_HADA, figura: hadaSvg({ mini: true }), sinSaltar: true, clase: 'gx-dialogo-hada' });
+    let terminado = false;
+    try {
+      await esperar(1500);
+      if (!vigente()) return;
+      if (estadoMomentos() !== 'aceptado' || ensayoHada) {
+        await decir(HADA.hola(estado));
+        if (!vigente()) return;
+        await decir(HADA.como(estado));
+        if (!vigente()) return;
+        await decir(HADA.permisos);
+        if (!vigente()) return;
+        await guiaPermisos();
+        if (!vigente()) return;
+        // tiernita y apenada
+        hada.animo('triste');
+        const r = await preguntar({
+          texto: HADA.pregunta,
+          opciones: [{ texto: 'Sí, despiértalo ⏳', valor: 'si', clase: 'dorado' }, { texto: 'No, gracias', valor: 'no', clase: 'blanco' }],
+        });
+        if (!vigente()) return;
+        if (r === 'no') { await adiosMomentos(hada, decir); terminado = true; return; }
+        guardarMomentos('aceptado');
+        hada.animo('feliz');
+        hada.festejar();
+        sonido.arpegio([4, 7, 9, 11], { separacion: 0.08, volumen: 0.16 });
+        await decir(HADA.si);
+      } else {
+        hada.animo('feliz');
+        await decir(HADA.falta(estado));
+      }
+      if (!vigente()) return;
+      const subio = await fotoParaDespertar({ subir: subirPrimerMomento, maxTexto: (datos.largos && datos.largos.momento) || 120 });
+      if (!vigente()) return;
+      if (!subio) {
+        hada.animo(null);
+        await decir(HADA.otraVez);
+        return;
+      }
+      // ¡a despertar! (el hada se hace a un lado para que se vea)
+      await hada.irse();
+      await despertarMomentos();
+      if (!vigente()) return;
+      await decir(HADA.despierto);
+      terminado = true;
+    } finally {
+      hada.quitar();
+      raizEl.classList.remove('con-hada');
+      conHada = false;
+      // si era de ensayo (o lo tenía prendido) y no terminó, el reloj vuelve como estaba
+      if (!terminado && estabaPrendido && cielo && vigente()) cielo.relojNormal();
+      if (vigente()) pintarMomentos();
+    }
+  }
+  async function subirPrimerMomento(dataUrl, texto) {
+    try {
+      const r = await api.compartirMomento({ tipo: 'foto', datos: dataUrl, texto: texto || undefined });
+      datos.momentos = [...(datos.momentos || []).filter((m) => m.quien !== yo.id), r.momento];
+      return true;
+    } catch (e) {
+      const err = e.datos && e.datos.error;
+      return err === 'foto_invalida' ? 'Esa imagen no se pudo usar 😿 Prueba con otra.' : 'No se pudo mandar 😿 Revisa tu conexión.';
+    }
+  }
+  // Sí: recupera el color, el tiempo vuelve a correr y suena contento.
+  async function despertarMomentos() {
+    guardarMomentos('despierto');
+    if (cielo) {
+      await cielo.despertarReloj({
+        alFase: (f) => {
+          if (!vigente()) return;
+          if (f === 'brillo') sonido.fiu({ desde: 260, hasta: 1300, duracion: 2.1, volumen: 0.07 });
+          if (f === 'color') {
+            const { x, y } = cielo.pantallaDe('momento');
+            chispitas(x, y, { cantidad: 22, lejos: 120, tam: 16, colores: ['#ffd36b', '#fff3c4', '#ffb3c7', '#cfe1ff', '#ffffff'] });
+            sonido.arpegio([0, 4, 7, 11, 12], { separacion: 0.09, volumen: 0.22 });
+            if (navigator.vibrate) navigator.vibrate([20, 40, 30]);
+          }
+          if (f === 'suena') {
+            let n = 0;
+            const tin = () => { if (n >= 6 || !vigente()) return; sonido.campanita(n % 2 ? 9 : 11, { volumen: 0.1, duracion: 0.5, conEco: false }); n += 1; setTimeout(tin, 140); };
+            tin();
+          }
+        },
+      });
+    }
+    pintarMomentos();
+    alCambiar();
+  }
+  // No: el hada se despide y el reloj se rompe en pedacitos. Ya no aparece.
+  async function adiosMomentos(hada, decir) {
+    hada.animo('triste');
+    await decir(HADA.no);
+    if (!vigente()) return;
+    guardarMomentos('eliminado');
+    await hada.irse();
+    if (cielo) {
+      const donde = cielo.pantallaDe('momento');
+      await cielo.destruirReloj({
+        alFase: (f) => {
+          if (!vigente()) return;
+          if (f === 'tiembla') {
+            sonido.bajarMusica(true, { fundido: 1.2 });
+            sonido.crujido(0.6);
+            if (navigator.vibrate) navigator.vibrate([20, 60, 20, 50, 20, 40, 30]);
+          }
+          if (f === 'pum') {
+            sonido.crujido(1.4);
+            sonido.tin(1);
+            sonido.campanita(130.8, { volumen: 0.24, duracion: 3.5 });
+            chispitas(donde.x, donde.y, { cantidad: 26, lejos: 150, tam: 15, colores: ['#c9c3d8', '#9d97ad', '#fff3c4', '#ffb3c7', '#ffd36b'] });
+            if (navigator.vibrate) navigator.vibrate(140);
+          }
+          if (f === 'vuelta') sonido.bajarMusica(false, { fundido: 1.6 });
+        },
+      });
+    }
+    if (!vigente()) return;
+    etiquetas.momento.remove();
+    mostrarPie('Momentos ya no está en el cielo. ¡Gracias por decírmelo! 🌌', 5000);
+  }
+
   // ---------------------------------------------------------------- el pie
   let relojPie = null;
   function mostrarPie(texto, ms = 7000) {
@@ -435,21 +607,32 @@ export async function pantallaGalaxia(cont, vigente) {
       datos.datos.jardin = true;
       api.datoGalaxia('jardin', true).catch(() => {});
     }
-    // Momentos se durmió: la primera vez, 2 segundos después de que todo cargó, la
-    // animación de cine (con ?drama en la dirección se puede volver a ver).
-    if (cielo && !MOMENTOS_ACTIVO) {
-      const otraVez = new URLSearchParams(location.search).has('drama');
-      if (!datos.datos.momentoDormido || otraVez) {
-        await esperar(2000);
-        if (!vigente()) return;
-        await dramaMomento();
-        if (!vigente()) return;
-        datos.datos.momentoDormido = true;
-        api.datoGalaxia('momentoDormido', true).catch(() => {});
-        await esperar(600);
-      } else {
-        cielo.dormirReloj();
-      }
+    // Momentos: dormido (de piedra), prendido o ya no está.
+    const em = estadoMomentos();
+    if (cielo) {
+      if (em === 'eliminado') cielo.ocultarReloj();
+      else if (em !== 'despierto') cielo.dormirReloj();
+    }
+    // (con ?drama: la animación de cine de cuando se durmió)
+    if (cielo && parametros.has('drama') && em !== 'eliminado') {
+      await esperar(2000);
+      if (!vigente()) return;
+      await dramaMomento();
+      if (!vigente()) return;
+      cielo.dormirReloj();
+    }
+    // El hada sale sola, 2 segundos después de que todo cargó, hasta que la dueña decida
+    // (si recarga o cierra antes de contestar, vuelve a salir la próxima vez).
+    if (em === 'dormido' || ensayoHada) {
+      await esperar(2000);
+      if (!vigente()) return;
+      await hadaMomentos();
+      if (!vigente()) return;
+      await esperar(500);
+    } else if (em === 'aceptado') {
+      mostrarPie('⏳ Momentos espera tu fotito para despertar (tócalo)', 6000);
+      await esperar(2500);
+      if (!vigente()) return;
     }
     if (!datos.estrella.atrapada) {
       mostrarPie('🌠 Hoy va a caer una estrella dorada… ¡atrápala!', 9000);

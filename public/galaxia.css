@@ -1466,3 +1466,65 @@ body.en-galaxia .aviso { border-color: rgba(255, 255, 255, .25); background: #26
   .galaxia *, .galaxia *::before, .galaxia *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
   .gx-grano, .gx-grano-foto { display: none; }
 }
+
+/* ---------------------------------------------------------------- 🧚 Lumi, el hada del tiempo (hada.js) */
+.gx-hada {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--arriba) + max(7vh, 58px));
+  z-index: 58; /* (debajo de la guía y de la hojita de la foto) */
+  width: min(42vw, 170px);
+  margin-left: calc(min(42vw, 170px) / -2);
+  pointer-events: none;
+}
+.gx-hada-cuerpo { animation: gx-hada-flota 3s ease-in-out infinite; }
+.gx-hada-dibujo { display: block; }
+.gx-hada-dibujo svg { display: block; width: 100%; height: auto; overflow: visible; filter: drop-shadow(0 0 18px rgba(255, 214, 242, .55)); }
+.gx-hada-dibujo .hada-cara-triste { display: none; }
+.gx-hada.triste .hada-cara-feliz { display: none; }
+.gx-hada.triste .hada-cara-triste { display: inline; }
+.gx-hada .hada-ala, .gx-dialogo-avatar .hada-ala { transform-origin: 70px 88px; animation: gx-hada-alas .3s ease-in-out infinite alternate; }
+.gx-hada .hada-varita { transform-origin: 99px 76px; animation: gx-hada-varita 2.4s ease-in-out infinite; }
+.gx-hada.triste .gx-hada-cuerpo { animation-duration: 4.6s; }
+.gx-hada.triste .hada-ala { animation-duration: .6s; }
+.gx-hada.feliz .gx-hada-cuerpo { animation: gx-hada-salta .9s ease-in-out infinite; }
+.gx-hada.gira .gx-hada-dibujo { animation: gx-hada-gira .85s cubic-bezier(.3, 1.3, .5, 1); }
+@keyframes gx-hada-flota { 50% { transform: translateY(-10px) rotate(-3deg); } }
+@keyframes gx-hada-salta { 50% { transform: translateY(-16px) rotate(4deg); } }
+@keyframes gx-hada-alas { to { transform: scaleX(.68); } }
+@keyframes gx-hada-varita { 50% { transform: rotate(-12deg); } }
+@keyframes gx-hada-gira { 50% { transform: rotate(200deg) scale(1.15); } to { transform: rotate(360deg); } }
+.galaxia.con-hada .gx-etiquetas { opacity: .25; transition: opacity .6s ease; }
+
+/* lo que dice (y pregunta) */
+.gx-dialogo-hada .gx-dialogo-quien { color: #d0569a; }
+.gx-dialogo-hada .gx-dialogo-avatar { filter: drop-shadow(0 0 16px rgba(255, 180, 230, .7)); }
+.gx-dialogo-avatar .gx-hada-dibujo svg { width: 100%; height: 100%; filter: none; }
+.gx-dialogo.con-opciones { cursor: default; }
+.gx-dialogo.con-opciones .gx-dialogo-burbuja { padding-bottom: 14px; }
+.gx-hada-opciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+  opacity: 0;
+  transform: translateY(8px);
+  transition: opacity .35s ease, transform .45s cubic-bezier(.2, 1.3, .4, 1);
+  pointer-events: none;
+}
+.gx-hada-opciones.visible { opacity: 1; transform: none; pointer-events: auto; }
+.gx-hada-opciones .gx-boton { flex: 1 1 auto; }
+.gx-hada-opciones .gx-boton.blanco { background: #efeaf8; color: #3a2745; box-shadow: none; }
+
+/* la guía de permisos y la hojita de la foto */
+.gx-hada-guia { max-height: min(86vh, 720px); overflow: auto; }
+.gx-hada-paso { margin: 0 0 12px; padding: 12px 14px; border: 1px solid rgba(255, 255, 255, .12); border-radius: 18px; background: rgba(255, 255, 255, .07); text-align: left; }
+.gx-hada-paso-titulo { display: flex; align-items: center; gap: .45em; margin: 0 0 6px; font-family: var(--display); font-size: 1.05rem; color: #fff3c4; }
+.gx-hada-paso ul { margin: 0; padding-left: 1.15em; font-size: .92rem; line-height: 1.38; color: rgba(240, 242, 255, .9); }
+.gx-hada-paso li + li { margin-top: 5px; }
+.gx-hada-prueba { min-height: 1.3em; margin: 8px 0 0; font-weight: 600; text-align: center; color: rgba(240, 242, 255, .8); }
+.gx-hada-prueba.bien { color: #9ff0c8; }
+.gx-hada-prueba.mal { color: #ffb3c7; }
+.gx-hada-previa { display: grid; min-height: 150px; place-items: center; border: 2px dashed rgba(255, 255, 255, .25); background: rgba(255, 255, 255, .06); }
+.gx-hada-previa-vacia { font-size: 3rem; opacity: .7; }
+.mo-foto-boton { position: relative; cursor: pointer; }

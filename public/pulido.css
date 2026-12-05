@@ -1216,3 +1216,55 @@ body.modo-dibujo .pres-pestana { top: calc(var(--arriba) + 70px); opacity: .85; 
   text-align: center;
   text-wrap: balance;
 }
+
+/* ================================================================ el selector de color (selectorColor.js) */
+.hoja-color { max-width: 460px; }
+.sc-vista { display: flex; height: 58px; margin-bottom: .8rem; overflow: hidden; border-radius: 20px; box-shadow: inset 0 0 0 2px rgba(58, 39, 69, .14), var(--sombra-chica); }
+.sc-antes, .sc-ahora { display: flex; flex: 1; align-items: flex-end; padding: 7px 10px; border: 0; }
+.sc-ahora { flex: 1.6; justify-content: flex-end; }
+.sc-antes small, .sc-ahora small { padding: 1px 9px; border-radius: 999px; background: rgba(255, 255, 255, .88); color: var(--tinta); font-size: .72rem; font-weight: 600; }
+.sc-caja {
+  position: relative;
+  height: min(46vw, 210px);
+  border-radius: 18px;
+  background: linear-gradient(to top, #000, rgba(0, 0, 0, 0)), linear-gradient(to right, #fff, rgba(255, 255, 255, 0)), hsl(var(--tono, 340), 100%, 50%);
+  box-shadow: inset 0 0 0 1.5px rgba(58, 39, 69, .14);
+  touch-action: none;
+  cursor: crosshair;
+}
+.sc-barra {
+  position: relative;
+  height: 30px;
+  margin-top: 14px;
+  border-radius: 999px;
+  background: linear-gradient(to right, #f00, #ff0 17%, #0f0 33%, #0ff 50%, #00f 67%, #f0f 83%, #f00);
+  box-shadow: inset 0 0 0 1.5px rgba(58, 39, 69, .14);
+  touch-action: none;
+  cursor: pointer;
+}
+.sc-mira {
+  position: absolute;
+  width: 28px;
+  height: 28px;
+  margin: -14px 0 0 -14px;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  background: var(--color, transparent);
+  box-shadow: 0 0 0 1.5px rgba(58, 39, 69, .55), 0 4px 10px rgba(0, 0, 0, .25);
+  pointer-events: none;
+}
+.sc-barra .sc-mira { top: 50%; }
+.sc-titulo { margin: 14px 2px 6px; font-size: .78rem; font-weight: 600; color: var(--tinta-2); }
+.sc-tonos { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 6px; }
+.sc-tono {
+  aspect-ratio: 1;
+  padding: 0;
+  border: 2px solid rgba(58, 39, 69, .12);
+  border-radius: 12px;
+  background: var(--tono);
+  transition: transform .3s var(--resorte);
+}
+.sc-tono.activo { border-color: var(--tinta); transform: scale(1.12); box-shadow: var(--sombra-chica); }
+.sc-tono:active { transform: scale(.9); }
+.sc-fila { display: flex; align-items: center; gap: 10px; margin-top: 14px; font-size: .85rem; font-weight: 600; color: var(--tinta-2); }
+.sc-codigo { flex: 1; font-family: ui-monospace, Menlo, monospace; text-transform: lowercase; }

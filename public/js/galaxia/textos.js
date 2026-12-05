@@ -347,3 +347,44 @@ export const JARDIN = {
 export const CANCIONES = {
   'musica-1.mp3': 'La primera canción que me dedicaste',
 };
+
+// ------------------------------------------------------------------ 🧚 Lumi, el hada del tiempo
+// Cuida a Momentos mientras duerme. Sale (con su canción sonando) hasta que decidas si lo
+// despiertas o le dices adiós.
+export const HADA = {
+  hola: ({ yo }) => [
+    `¡Hola, ${yo.nombre}! ✨ Soy Lumi, el hada del tiempo de esta galaxia.`,
+    'Yo cuido al relojito Momentos mientras duerme… shhh 💤',
+    'Puse su canción, la primera de todas, para que me escuches con calma 💛',
+  ],
+  como: ({ pareja }) => [
+    'Momentos es para compartir lo que estás viviendo ahorita: una foto o una notita de voz, con un textito si quieres.',
+    'Dura 24 horas y después se va, como un suspiro ⏳. Cada quien tiene uno: si compartes otro, reemplaza al anterior.',
+    `Cuando ${pareja.nombre} comparta uno, el relojito suena para avisarte 🔔`,
+  ],
+  permisos: [
+    'Me contaron que antes no te dejaba subir una foto ni grabar tu voz… 😿 Por dentro ya lo arreglé.',
+    'Pero a veces el teléfono también tiene que dar permiso. Te dejo una guía cortita, por si acaso 📱',
+  ],
+  pregunta: 'Ehm… y… ¿te gustaría que lo despierte otra vez? 🥺 Si no quieres, de verdad lo entiendo.',
+  si: [
+    '¡¿De verdad?! ✨ ¡Qué felicidad!',
+    'Para despertar necesita un momento tuyo: elige una fotito para compartir 📷',
+  ],
+  // ya había dicho que sí, pero faltaba la foto
+  falta: ({ yo }) => [
+    `¡${yo.nombre}! ✨ Momentos sigue esperando tu fotito para despertar 💤`,
+  ],
+  despierto: [
+    '¡Mira! ¡Despertó! ⏳💛',
+    'Tu foto se queda aquí 24 horas. Cuando quieras compartir otra cosa, toca el relojito.',
+  ],
+  otraVez: [
+    'Está bien, no pasa nada 💛 Cuando quieras, toca el relojito y lo intentamos otra vez.',
+  ],
+  no: [
+    'Entiendo… 🥺 Gracias por escucharme.',
+    'Entonces le voy a decir adiós al relojito, para que no te moleste más.',
+    'Adiós, Momentos… ✨',
+  ],
+};

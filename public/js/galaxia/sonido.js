@@ -64,7 +64,8 @@ export function contexto() {
 // En iPhone (iOS 17+): que la música suene aunque el teléfono esté en silencio, como en
 // cualquier app de música. Solo cuando empieza la música de la galaxia (si no, pausaría la
 // música de otras apps con solo jalar la pantalla de Hoy). Al salir vuelve a lo normal.
-function sesionDeAudio(tipo) {
+// En iPhone/iPad: 'playback' para la música; 'play-and-record' mientras se graba la voz.
+export function sesionDeAudio(tipo) {
   try { if (navigator.audioSession) navigator.audioSession.type = tipo; } catch { /* nada */ }
 }
 
@@ -321,6 +322,7 @@ export function buscarCanciones() {
   return canciones;
 }
 let sonandoAhora = null;
+let preferida = null; // la que debe sonar la próxima vez que arranque (tocarCancion)
 let porAvisar = false; // la canción nueva todavía no avisó que empezó a sonar
 const oyentes = new Set();
 // Avisa cuando empieza a sonar una canción (con el nombre del archivo: 'musica-1.mp3').
@@ -359,8 +361,8 @@ export function iniciarMusica({ volumen = 0.55, fundido = 2.5 } = {}) {
       });
       try { c.createMediaElementSource(audio).connect(musicaGain); } catch { /* suena directo */ }
     }
-    // cada vez que se entra a la galaxia, una canción al azar
-    if (audio.paused || !sonandoAhora) ponerCancion(otraAlAzar(hay));
+    // cada vez que se entra a la galaxia, una canción al azar (o la que se pidió)
+    if (preferida && hay.includes(preferida)) { ponerCancion(preferida); preferida = null; } else if (audio.paused || !sonandoAhora) ponerCancion(otraAlAzar(hay));
     sesionDeAudio('playback');
     musicaGain.gain.cancelScheduledValues(c.currentTime);
     musicaGain.gain.setValueAtTime(musicaGain.gain.value, c.currentTime);
@@ -369,6 +371,31 @@ export function iniciarMusica({ volumen = 0.55, fundido = 2.5 } = {}) {
   };
   // si ya se sabe qué canciones hay, arranca dentro del mismo toque; si no, al saberlo
   cuandoSuene(() => { if (cancionesListas) arrancar(cancionesListas); else lista.then(arrancar); });
+}
+
+// Pone una canción en particular ('musica-1.mp3'): baja la que suena, cambia y sube
+// despacito. Si esa canción no existe, sigue la de antes. Llamarla dentro de un toque.
+export function tocarCancion(nombre, { fundido = 1.6 } = {}) {
+  const c = contexto();
+  if (!c) return;
+  const ruta = `/galaxia/${nombre}`;
+  cuandoSuene(() => buscarCanciones().then((lista) => {
+    if (!lista.includes(ruta)) return;
+    if (!audio) { preferida = ruta; iniciarMusica({ fundido }); return; }
+    if (sonandoAhora === ruta && !audio.paused) return;
+    const t = c.currentTime;
+    musicaGain.gain.cancelScheduledValues(t);
+    musicaGain.gain.setValueAtTime(musicaGain.gain.value, t);
+    musicaGain.gain.linearRampToValueAtTime(0, t + 0.7);
+    setTimeout(() => {
+      ponerCancion(ruta);
+      audio.play().catch(() => {});
+      const t2 = c.currentTime;
+      musicaGain.gain.cancelScheduledValues(t2);
+      musicaGain.gain.setValueAtTime(0, t2);
+      musicaGain.gain.linearRampToValueAtTime(volumenMusica, t2 + fundido);
+    }, 750);
+  }));
 }
 
 // Baja la música un ratito (para que se escuche algo encima) y la vuelve a subir.

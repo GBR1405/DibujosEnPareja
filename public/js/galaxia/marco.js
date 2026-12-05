@@ -14,6 +14,7 @@ export const esperar = (ms) => new Promise((ok) => { setTimeout(ok, ms); });
 let raizGalaxia = null;
 export function ponerRaiz(el) { raizGalaxia = el; }
 const raiz = () => raizGalaxia || document.body;
+export const raizDeGalaxia = raiz;
 
 // ------------------------------------------------------------------ la estrellita
 // Una estrella redondita de `puntas` puntas, como camino SVG (con las esquinas suaves).
@@ -177,14 +178,15 @@ export function escribir(el, texto, { velocidad = 32, voz = true, tono = 0 } = {
 }
 
 // Estelita dice varias cosas, una tras otra (se avanza tocando). Devuelve una promesa
-// que se cumple cuando termina (o si la saltan).
-export function dialogo(lineas, { quien = 'Estelita', color, borde } = {}) {
+// que se cumple cuando termina (o si la saltan). `figura`: otra carita en vez de la de
+// Estelita (por ejemplo, el hada); `sinSaltar`: sin el botón de saltar.
+export function dialogo(lineas, { quien = 'Estelita', color, borde, figura = null, sinSaltar = false, clase = '' } = {}) {
   return new Promise((ok) => {
     const texto = h('p', { class: 'gx-dialogo-texto' });
     const sigue = h('span', { class: 'gx-dialogo-sigue', 'aria-hidden': 'true' }, '✦');
-    const avatar = h('div', { class: 'gx-dialogo-avatar' }, estrellaSvg({ color, borde }));
-    const saltar = h('button', { type: 'button', class: 'gx-dialogo-saltar' }, 'Saltar');
-    const caja = h('div', { class: 'gx-dialogo', role: 'dialog', 'aria-label': `${quien} te habla`, tabindex: '-1' },
+    const avatar = h('div', { class: 'gx-dialogo-avatar' }, figura || estrellaSvg({ color, borde }));
+    const saltar = h('button', { type: 'button', class: 'gx-dialogo-saltar', hidden: sinSaltar }, 'Saltar');
+    const caja = h('div', { class: `gx-dialogo ${clase}`, role: 'dialog', 'aria-label': `${quien} te habla`, tabindex: '-1' },
       avatar,
       h('div', { class: 'gx-dialogo-burbuja' }, h('p', { class: 'gx-dialogo-quien' }, quien), texto, sigue),
       saltar);

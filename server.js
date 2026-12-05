@@ -1142,11 +1142,14 @@ app.get('/api/galaxia', async (req, res) => {
     base.recuerdos(), base.frases(), base.estrellas(req.yo), base.datosGalaxia(req.yo), base.riegos(), base.momentos(),
   ]);
   const deHoy = estrellas.find((e) => e.fecha === req.hoy) || null;
+  // Momentos: lo que decidió la dueña del rincón (si lo eliminó, no aparece para nadie)
+  const datosDuena = config.galaxia.para === req.yo ? datos : await base.datosGalaxia(config.galaxia.para);
   res.set('Cache-Control', 'no-store');
   res.json({
     hoy: req.hoy,
     paraMi: config.galaxia.para === req.yo,
     duena: config.galaxia.para,
+    momentosDuena: datosDuena.momentos || null,
     estrella: { atrapada: Boolean(deHoy), sticker: deHoy ? deHoy.sticker : null },
     stickers: estrellas.filter((e) => e.sticker > 0).map((e) => ({ n: e.sticker, fecha: e.fecha })),
     totalStickers: GALAXIA.TOTAL_STICKERS,

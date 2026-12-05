@@ -4,11 +4,16 @@
 //
 // La nota de voz se graba en WAV (16 kHz, mono) en el mismo teléfono, sin MediaRecorder:
 // así suena igual en iPhone y en Android. Como mucho 45 segundos.
+//
+// En iPhone/iPad: el botón de la foto es una etiqueta con el campo de archivo adentro (así
+// lo abre el sistema directo; un "clic" desde el código a veces no abre nada), y el audio
+// para grabar se prende dentro del mismo toque, antes de pedir el micrófono (si no, iOS lo
+// deja callado y la nota sale vacía).
 
 import { h } from '../ui.js';
 import { api, urlMomento } from '../api.js';
 import { crearPanel, crearEncima, chispitas, quieto } from './marco.js';
-import { arpegio, pop, campanita } from './sonido.js';
+import { arpegio, pop, campanita, sesionDeAudio } from './sonido.js';
 
 const TAU = Math.PI * 2;
 
@@ -29,10 +34,21 @@ const fraccion = (m) => {
 // ------------------------------------------------------------------ grabar en WAV
 // Graba del micrófono, muestra el volumen y entrega un WAV de 16 kHz (mono, 16 bits).
 async function grabadora({ alNivel, maxSegundos }) {
-  const flujo = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+  // (todo esto antes del primer `await`: así cuenta como parte del toque)
   const Ctx = window.AudioContext || window.webkitAudioContext;
   const ctx = new Ctx();
-  await ctx.resume();
+  const prendido = ctx.resume().catch(() => {});
+  sesionDeAudio('play-and-record');
+  let flujo;
+  try {
+    flujo = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+  } catch (e) {
+    ctx.close().catch(() => {});
+    sesionDeAudio('playback');
+    throw e;
+  }
+  await prendido;
+  if (ctx.state !== 'running') await ctx.resume().catch(() => {});
   const fuente = ctx.createMediaStreamSource(flujo);
   const proc = ctx.createScriptProcessor(4096, 1, 1);
   const trozos = [];
@@ -62,6 +78,7 @@ async function grabadora({ alNivel, maxSegundos }) {
       for (const t of flujo.getTracks()) t.stop();
       const origen = ctx.sampleRate;
       ctx.close().catch(() => {});
+      sesionDeAudio('playback');
       // juntar y bajar a 16 kHz
       const todo = new Float32Array(muestras);
       let o = 0;
@@ -81,7 +98,7 @@ async function grabadora({ alNivel, maxSegundos }) {
       ok({ wav: aWav(pcm, destino), segundos: n / destino });
     }),
     alLimite(f) { parar = f; },
-    cancelar() { try { proc.disconnect(); fuente.disconnect(); } catch { /* ya */ } for (const t of flujo.getTracks()) t.stop(); ctx.close().catch(() => {}); },
+    cancelar() { try { proc.disconnect(); fuente.disconnect(); } catch { /* ya */ } for (const t of flujo.getTracks()) t.stop(); ctx.close().catch(() => {}); sesionDeAudio('playback'); },
   };
 }
 function aWav(pcm, frecuencia) {
@@ -98,7 +115,7 @@ function aWav(pcm, frecuencia) {
 const aDataUrl = (blob) => new Promise((ok, mal) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = mal; r.readAsDataURL(blob); });
 
 // Achica una foto en el teléfono antes de mandarla (máximo 1600 px).
-async function achicar(archivo) {
+export async function achicar(archivo) {
   const url = URL.createObjectURL(archivo);
   try {
     const img = await new Promise((ok, mal) => { const i = new Image(); i.onload = () => ok(i); i.onerror = mal; i.src = url; });
@@ -111,6 +128,19 @@ async function achicar(archivo) {
   } finally {
     URL.revokeObjectURL(url);
   }
+}
+
+// El botón para elegir una foto: una etiqueta con el campo de archivo adentro (en iPhone y
+// iPad así se abre la galería directo). `alElegir(dataUrl)` cuando ya está achicada.
+export function botonFoto(contenido, { clase = 'gx-boton dorado', alElegir, alFallar } = {}) {
+  const input = h('input', { type: 'file', accept: 'image/*', class: 'gx-oculto', tabindex: '-1' });
+  input.addEventListener('change', async () => {
+    const archivo = input.files && input.files[0];
+    input.value = '';
+    if (!archivo) return;
+    try { alElegir(await achicar(archivo)); } catch { if (alFallar) alFallar(); }
+  });
+  return h('label', { class: `${clase} mo-foto-boton`, role: 'button', tabindex: '0', onclick: () => pop({ alto: 1.2 }) }, contenido, input);
 }
 
 // ------------------------------------------------------------------ el reproductor de voz
@@ -194,7 +224,7 @@ export function abrir(ctx) {
 
     const m2 = deQuien(yo.id);
     const acciones = h('div', { class: 'gx-fila' },
-      h('button', { type: 'button', class: 'gx-boton dorado', onclick: () => elegirFoto() }, '📷 Foto'),
+      botonFoto('📷 Foto', { alElegir: (dataUrl) => mostrarFoto(dataUrl) }),
       h('button', { type: 'button', class: 'gx-boton', onclick: () => grabar() }, '🎙️ Nota de voz'));
     if (m2) {
       mio.replaceChildren(...pintarMomento(mio, m2, yo, true),
@@ -255,23 +285,12 @@ export function abrir(ctx) {
     h('div', { class: 'gx-fila' }, h('button', { type: 'button', class: 'gx-boton blanco chico', onclick: () => capa.cerrar() }, 'Cancelar'), boton)));
   }
 
-  function elegirFoto() {
-    pop({ alto: 1.2 });
-    const input = h('input', { type: 'file', accept: 'image/*', class: 'gx-oculto' });
-    panel.el.append(input);
-    input.addEventListener('change', async () => {
-      const archivo = input.files && input.files[0];
-      input.remove();
-      if (!archivo) return;
-      let dataUrl;
-      try { dataUrl = await achicar(archivo); } catch { return; }
-      hojaCompartir({
-        titulo: '📷 Tu momento',
-        vista: h('div', { class: 'mo-previa' }, h('img', { src: dataUrl, alt: '' })),
-        cuerpo: () => ({ tipo: 'foto', datos: dataUrl }),
-      });
-    }, { once: true });
-    input.click();
+  function mostrarFoto(dataUrl) {
+    hojaCompartir({
+      titulo: '📷 Tu momento',
+      vista: h('div', { class: 'mo-previa' }, h('img', { src: dataUrl, alt: '' })),
+      cuerpo: () => ({ tipo: 'foto', datos: dataUrl }),
+    });
   }
 
   async function grabar() {

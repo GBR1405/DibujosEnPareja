@@ -14,6 +14,7 @@
 import { h, aviso, confirmar } from './ui.js';
 import { icono } from './iconos.js';
 import { GROSOR, FACTOR_BORRADOR, PINCELES } from './lienzo.js';
+import { elegirColor as abrirSelectorDeColor } from './selectorColor.js';
 
 // Cuatro grupos de 12 colores (y "Míos", los que eligen ustedes); con las flechas se pasa de uno a otro.
 export const PALETAS = [
@@ -259,9 +260,22 @@ export function crearDock({ lienzo, area, limites = {} }) {
   const nombreGrupo = h('span', { class: 'paleta-nombre-texto' });
   const puntitos = h('span', { class: 'paleta-puntos', 'aria-hidden': 'true' }, [...PALETAS, null].map(() => h('i')));
   const coloresEl = h('div', { class: 'colores', role: 'group' });
-  const selectorColor = h('input', { type: 'color', class: 'selector-color', 'aria-hidden': 'true', tabindex: '-1' });
-  selectorColor.addEventListener('input', () => { e.color = selectorColor.value; if (e.herramienta === 'borrador' || e.herramienta === 'gotero') e.herramienta = 'pluma'; actualizar(); });
-  selectorColor.addEventListener('change', () => { agregarMio(selectorColor.value); e.color = selectorColor.value; pintarColores(); actualizar(); recordar(); });
+  // Elegir un color a mano (selectorColor.js): se abre con el color de ahora, para cambiarle
+  // el tono sin adivinar. El nuevo queda en "Míos".
+  function abrirSelector(desde = e.color) {
+    abrirSelectorDeColor({
+      inicial: HEX.test(desde) ? desde : '#ff6f91',
+      alElegir: (hex) => {
+        agregarMio(hex);
+        e.color = hex;
+        if (e.herramienta === 'borrador' || e.herramienta === 'gotero') e.herramienta = 'pluma';
+        grupo = PALETAS.length;
+        pintarColores();
+        actualizar();
+        recordar();
+      },
+    });
+  }
 
   function agregarMio(hex) {
     const lista = [hex, ...misColores().filter((c) => c !== hex)].slice(0, 11);
@@ -275,8 +289,11 @@ export function crearDock({ lienzo, area, limites = {} }) {
     recordar();
   }
 
+  // Tocar un color lo elige; tocar otra vez el que ya está elegido abre el selector con
+  // ese color (para buscarle otro tono).
   const botonColor = (nombre, hex) => h('button', {
-    type: 'button', class: 'color', 'data-color': hex, style: { '--tono': hex }, 'aria-label': nombre, title: nombre, onclick: () => elegirColor(hex),
+    type: 'button', class: 'color', 'data-color': hex, style: { '--tono': hex }, 'aria-label': nombre, title: nombre,
+    onclick: () => (!paletaFija && e.color === hex && e.herramienta !== 'borrador' && e.herramienta !== 'gotero' ? abrirSelector(hex) : elegirColor(hex)),
   }, h('span', { class: 'color-punto' }));
 
   function pintarColores(paso = 0) {
@@ -287,7 +304,7 @@ export function crearDock({ lienzo, area, limites = {} }) {
     } else if (grupo === PALETAS.length) {
       nombreGrupo.textContent = 'Míos';
       lista = [
-        h('button', { type: 'button', class: 'color color-nuevo', 'aria-label': 'Elegir otro color', title: 'Elegir otro color', onclick: () => { selectorColor.value = HEX.test(e.color) ? e.color : '#ff6f91'; selectorColor.click(); } },
+        h('button', { type: 'button', class: 'color color-nuevo', 'aria-label': 'Elegir otro color (empieza en el de ahora)', title: 'Elegir otro color', onclick: () => abrirSelector() },
           h('span', { class: 'color-punto' }, icono('mas'))),
         ...misColores().map((hex) => botonColor(`Mi color ${hex}`, hex)),
       ];
@@ -388,8 +405,7 @@ export function crearDock({ lienzo, area, limites = {} }) {
     h('div', { class: `paleta ${paletaFija ? 'fija' : ''}` },
       h('p', { class: 'paleta-nombre', 'aria-live': 'polite' }, nombreGrupo, !paletaFija && puntitos),
       h('div', { class: 'paleta-fila' },
-        !paletaFija && flecha(-1, 'Colores anteriores'), coloresEl, !paletaFija && flecha(1, 'Más colores'))),
-    selectorColor);
+        !paletaFija && flecha(-1, 'Colores anteriores'), coloresEl, !paletaFija && flecha(1, 'Más colores'))));
 
   botones.deshacer.disabled = true;
   botones.rehacer.disabled = true;

@@ -584,9 +584,10 @@ export function crearCielo(contenedor, opciones = {}) {
   });
   // Momentos: un relojito despertador (chiquito) con sus campanitas. Las manecillas
   // marcan la hora de Costa Rica; si la pareja compartió algo nuevo, suena (se sacude).
-  // `reloj.modo`: 'normal' · 'loco' (el drama) · 'parado' · 'dormido' (desactivado).
+  // `reloj.modo`: 'normal' · 'loco' (el drama) · 'parado' · 'dormido' (desactivado) ·
+  // 'despertando' (las manecillas corren hasta la hora de ahora) · 'tiembla' (antes de romperse).
   let relojSuena = false;
-  const reloj = { modo: 'normal', giro: 0, vel: 0, materiales: [], luz: null };
+  const reloj = { modo: 'normal', giro: 0, vel: 0, materiales: [], luz: null, k: 0, temblor: 0 };
   // la cámara de cine: un poquito de giro (rollo) y temblor
   const cine = { rollo: 0, temblor: 0 };
   const horaCR = () => {
@@ -663,6 +664,25 @@ export function crearCielo(contenedor, opciones = {}) {
         martillo.position.x = Math.sin(t * 58) * 0.12;
         return;
       }
+      if (reloj.modo === 'despertando') {
+        // las manecillas corren (dando una vuelta entera) hasta la hora de ahora
+        const { hh, mm, ss } = horaCR();
+        const k = reloj.k;
+        horas.rotation.z = -(((hh % 12) + mm / 60) / 12) * Math.PI * 2 * k;
+        minutos.rotation.z = -((mm + ss / 60) / 60 + 1) * Math.PI * 2 * k;
+        segundos.rotation.z = -(ss / 60 + 2) * Math.PI * 2 * k;
+        cuerpo.rotation.z = Math.sin(t * 9) * 0.08 * (1 - k);
+        cuerpo.position.set(0, 0, 0);
+        return;
+      }
+      if (reloj.modo === 'tiembla') {
+        // tiembla cada vez más fuerte (antes de romperse)
+        const f = reloj.temblor;
+        cuerpo.rotation.z = Math.sin(t * 61) * 0.18 * f;
+        cuerpo.position.set(Math.sin(t * 73) * 0.03 * f, Math.cos(t * 67) * 0.025 * f, 0);
+        cuerpo.scale.setScalar(1 + Math.sin(t * 40) * 0.03 * f);
+        return;
+      }
       if (reloj.modo === 'parado' || reloj.modo === 'dormido') {
         // detenido en las 12, respirando despacito (dormido)
         segundos.rotation.z = 0;
@@ -699,6 +719,173 @@ export function crearCielo(contenedor, opciones = {}) {
     reloj.modo = 'dormido';
     relojSuena = false;
     piedra(1);
+  }
+  // Mientras la cámara se acerca al reloj, los otros planetas se encogen (para que no
+  // tapen la toma) y al volver regresan con un rebotito.
+  function apartarOtros(si) {
+    for (const [id, p] of porId) {
+      if (id === 'momento' || p.oculto) continue;
+      const k = si ? 0.001 : 1;
+      gsap.to(p.g.scale, { x: k, y: k, z: k, duration: si ? 0.7 : 0.9, ease: si ? 'power2.in' : 'back.out(1.8)', delay: si ? 0 : 0.15 });
+    }
+  }
+  // Momentos prendido, sin animación (por si un ensayo del hada se cancela).
+  function relojNormal() {
+    reloj.modo = 'normal';
+    piedra(0);
+  }
+  // Momentos eliminado: ya no está en el cielo (ni se puede tocar).
+  function ocultarReloj() {
+    const p = porId.get('momento');
+    if (!p) return;
+    p.oculto = true;
+    p.g.visible = false;
+  }
+
+  // ¡Despierta! La cámara se acerca, el brillo crece desde adentro, la piedra vuelve a
+  // tener color, da un saltito, las manecillas corren hasta la hora de ahora y suena
+  // contento. `alFase`: 'brillo', 'color', 'suena', 'vuelta'.
+  function despertarReloj({ alFase = () => {} } = {}) {
+    const p = porId.get('momento');
+    if (!p) return Promise.resolve();
+    enfocado = 'momento';
+    const pos = p.g.position.clone();
+    const esperarS = (seg) => new Promise((ok) => { setTimeout(ok, seg * 1000); });
+    const tween = (obj, vars) => new Promise((ok) => { gsap.to(obj, { ...vars, onComplete: ok }); });
+    return (async () => {
+      apartarOtros(true);
+      await new Promise((ok) => { viajar({ x: pos.x * 0.9, y: pos.y * 0.9 + 0.03, z: 2.7 }, { x: pos.x, y: pos.y + 0.02, z: 0 }, 1.2, ok); });
+      alFase('brillo');
+      reloj.modo = 'parado';
+      const luz = reloj.luz;
+      const tamLuz = luz.scale.x;
+      gsap.to(luz.scale, { x: tamLuz * 2.6, y: tamLuz * 2.6, duration: 2, ease: 'power2.in' });
+      gsap.to(luz.material, { opacity: 0.75, duration: 2, ease: 'power2.in' });
+      gsap.to(bloom, { strength: 0.75, duration: 2, ease: 'power2.in' });
+      gsap.to(cine, { temblor: 0.006, duration: 2, ease: 'power2.in' });
+      const k = { v: 1 };
+      await tween(k, { v: 0, duration: 2.1, ease: 'power2.inOut', onUpdate: () => { piedra(k.v); luz.material.opacity = Math.max(luz.material.opacity, 0.3); } });
+      // ¡color! un saltito y el tiempo vuelve a correr
+      alFase('color');
+      cine.temblor = 0;
+      p.g.userData.salto = 1;
+      bloom.strength = 1.05;
+      gsap.to(bloom, { strength: 0.48, duration: 1.6, ease: 'power2.out' });
+      gsap.to(luz.scale, { x: tamLuz, y: tamLuz, duration: 1.4, ease: 'elastic.out(1, .5)' });
+      gsap.to(luz.material, { opacity: 0.2, duration: 1.6 });
+      reloj.modo = 'despertando';
+      reloj.k = 0;
+      await tween(reloj, { k: 1, duration: 1.5, ease: 'power3.out' });
+      reloj.modo = 'normal';
+      // suena contento un ratito
+      alFase('suena');
+      relojSuena = true;
+      await esperarS(2.6);
+      relojSuena = false;
+      alFase('vuelta');
+      apartarOtros(false);
+      await volver();
+    })();
+  }
+
+  // Adiós, Momentos: la cámara se acerca, el reloj tiembla cada vez más, se agrieta y se
+  // rompe en pedacitos de piedra y polvo de estrellas que se van flotando. Después ya no
+  // está. `alFase`: 'tiembla', 'pum', 'vuelta'.
+  const escombros = [];
+  function destruirReloj({ alFase = () => {} } = {}) {
+    const p = porId.get('momento');
+    if (!p) return Promise.resolve();
+    enfocado = 'momento';
+    const pos = p.g.position.clone();
+    const esperarS = (seg) => new Promise((ok) => { setTimeout(ok, seg * 1000); });
+    return (async () => {
+      apartarOtros(true);
+      await new Promise((ok) => { viajar({ x: pos.x * 0.85, y: pos.y * 0.85, z: 3.1 }, { x: pos.x, y: pos.y, z: 0 }, 1.1, ok); });
+      alFase('tiembla');
+      reloj.modo = 'tiembla';
+      reloj.temblor = 0;
+      gsap.to(reloj, { temblor: 1, duration: 1.9, ease: 'power2.in' });
+      gsap.to(cine, { temblor: 0.014, duration: 1.9, ease: 'power2.in' });
+      gsap.to(reloj.luz.material, { opacity: 0.55, duration: 1.9, ease: 'power2.in' });
+      await esperarS(1.95);
+      // ¡pum!
+      alFase('pum');
+      romperEnPedazos(p);
+      p.cuerpo.visible = false;
+      p.oculto = true;
+      cine.temblor = 0.06;
+      bloom.strength = 1.2;
+      gsap.to(cine, { temblor: 0, duration: 0.9, ease: 'power3.out' });
+      gsap.to(bloom, { strength: 0.48, duration: 1.8, ease: 'power2.out' });
+      await esperarS(2.4);
+      alFase('vuelta');
+      apartarOtros(false);
+      await volver();
+      p.g.visible = false;
+    })();
+  }
+  function romperEnPedazos(p) {
+    const centro = new THREE.Vector3();
+    p.cuerpo.getWorldPosition(centro);
+    universo.worldToLocal(centro);
+    const colores = ['#9d97ad', '#b4aec4', '#8a849b', '#c9c3d8', '#ffb3c7', '#ffcf6b', '#fffaf0'];
+    const geos = [new THREE.IcosahedronGeometry(1, 0), new THREE.BoxGeometry(1, 1, 1)];
+    for (let i = 0; i < 34; i += 1) {
+      const m = new THREE.Mesh(geos[i % 2], toon(colores[i % colores.length]));
+      const tam = azar(0.025, 0.07);
+      m.scale.set(tam, tam * azar(0.6, 1.2), tam);
+      m.position.copy(centro).add(new THREE.Vector3(azar(-0.12, 0.12), azar(-0.12, 0.12), azar(-0.08, 0.08)));
+      const dir = new THREE.Vector3(azar(-1, 1), azar(-0.8, 1.2), azar(-0.6, 1)).normalize();
+      universo.add(m);
+      escombros.push({ m, vel: dir.multiplyScalar(azar(0.8, 2.4)), giro: new THREE.Vector3(azar(-6, 6), azar(-6, 6), azar(-6, 6)), vida: 0, dura: azar(1.8, 3), tam: m.scale.clone() });
+    }
+    // polvo de estrellas
+    const n = 60;
+    const pos = new Float32Array(n * 3);
+    const vel = [];
+    for (let i = 0; i < n; i += 1) {
+      pos.set([centro.x, centro.y, centro.z], i * 3);
+      vel.push(new THREE.Vector3(azar(-1, 1), azar(-1, 1), azar(-0.5, 1)).normalize().multiplyScalar(azar(0.4, 1.6)));
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    const polvoPum = new THREE.Points(geo, new THREE.PointsMaterial({ color: '#fff3c4', size: 0.05, transparent: true, opacity: 1, depthWrite: false, blending: THREE.AdditiveBlending }));
+    universo.add(polvoPum);
+    escombros.push({ polvo: polvoPum, vel, vida: 0, dura: 2.6 });
+    // un destello
+    const destello = halo('#fff3c4', 0.4, 1);
+    destello.position.copy(centro);
+    universo.add(destello);
+    gsap.to(destello.scale, { x: 3.2, y: 3.2, duration: 0.6, ease: 'power2.out' });
+    gsap.to(destello.material, { opacity: 0, duration: 0.9, ease: 'power2.in', onComplete: () => { universo.remove(destello); destello.material.dispose(); } });
+  }
+  function moverEscombros(dt) {
+    for (let i = escombros.length - 1; i >= 0; i -= 1) {
+      const e = escombros[i];
+      e.vida += dt;
+      const k = e.vida / e.dura;
+      if (e.polvo) {
+        const a = e.polvo.geometry.attributes.position;
+        e.vel.forEach((v, j) => { a.setXYZ(j, a.getX(j) + v.x * dt, a.getY(j) + v.y * dt, a.getZ(j) + v.z * dt); v.multiplyScalar(0.97); });
+        a.needsUpdate = true;
+        e.polvo.material.opacity = Math.max(0, 1 - k);
+      } else {
+        e.m.position.addScaledVector(e.vel, dt);
+        e.vel.multiplyScalar(0.975);
+        e.m.rotation.x += e.giro.x * dt;
+        e.m.rotation.y += e.giro.y * dt;
+        e.m.rotation.z += e.giro.z * dt;
+        const s = k < 0.6 ? 1 : Math.max(0, 1 - (k - 0.6) / 0.4);
+        e.m.scale.copy(e.tam).multiplyScalar(s);
+      }
+      if (k >= 1) {
+        const o = e.polvo || e.m;
+        universo.remove(o);
+        if (e.polvo) o.geometry.dispose();
+        o.material.dispose();
+        escombros.splice(i, 1);
+      }
+    }
   }
 
   // ¡El tiempo se detiene! La cámara se lanza hacia el relojito, que suena desesperado
@@ -1033,7 +1220,7 @@ export function crearCielo(contenedor, opciones = {}) {
     if (t.movio || performance.now() - t.t > 700 || enfocado) return;
     ndc.set((t.x / ancho) * 2 - 1, -(t.y / alto) * 2 + 1);
     raycaster.setFromCamera(ndc, camara);
-    const objetivos = [...listaAmigos.map((a) => a.children[0]), ...[...porId.values()].map((p) => p.golpe), ...burbujas.children];
+    const objetivos = [...listaAmigos.map((a) => a.children[0]), ...[...porId.values()].filter((p) => !p.oculto).map((p) => p.golpe), ...burbujas.children];
     const golpe = raycaster.intersectObjects(objetivos, false)[0];
     const pantalla = { x: e.clientX, y: e.clientY };
     if (!golpe) { alTocarVacio(pantalla); return; }
@@ -1199,9 +1386,11 @@ export function crearCielo(contenedor, opciones = {}) {
       if (k >= 1) { universo.remove(f.s); f.s.material.dispose(); fugaces.splice(i, 1); }
     }
 
+    moverEscombros(dt);
     // planetas: flotan, giran y saltan cuando los tocas
     for (const id of PLANETAS) {
-      const { g, cuerpo, radio } = porId.get(id);
+      const { g, cuerpo, radio, oculto } = porId.get(id);
+      if (oculto && !g.visible) { etiquetas[id] = { x: 0, y: 0, centro: { x: 0, y: 0 }, escala: 0, visible: false }; continue; }
       const u = g.userData;
       if (u.base) g.position.y = u.base.y + Math.sin(t * 0.8 + u.fase) * 0.07;
       if (u.salto > 0) {
@@ -1319,6 +1508,10 @@ export function crearCielo(contenedor, opciones = {}) {
     ponerMomento,
     dormirReloj,
     dramaReloj,
+    despertarReloj,
+    destruirReloj,
+    ocultarReloj,
+    relojNormal,
     pausar(si) { pausado = si; arrancar(); },
     pantallaDe(id) {
       const p = porId.get(id);

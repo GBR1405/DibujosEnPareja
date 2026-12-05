@@ -867,6 +867,16 @@ function servidorAparte(env) {
     assert.equal((await pedir('GET', '/api/galaxia/momento/uno', { cookie: B.cookie })).estado, 404); paso('cada quien puede quitar su momento antes de tiempo');
     await base.guardarMomento({ quien: 'dos', tipo: 'voz', datos: wav, mime: 'audio/wav', texto: null, horas: -1 });
     assert.deepEqual(await base.momentos(), []); paso('pasadas las 24 horas, el momento se borra solo');
+    const dueñaGx = config.galaxia.para === 'dos' ? B : A;
+    const otraGx = dueñaGx === A ? B : A;
+    assert.equal((await pedir('POST', '/api/galaxia/dato', { cookie: dueñaGx.cookie, cuerpo: { clave: 'momentos', valor: 'quizas' } })).estado, 400);
+    assert.equal((await pedir('GET', '/api/galaxia', { cookie: otraGx.cookie })).datos.momentosDuena, null);
+    assert.equal((await pedir('POST', '/api/galaxia/dato', { cookie: dueñaGx.cookie, cuerpo: { clave: 'momentos', valor: 'aceptado' } })).estado, 200);
+    assert.equal((await pedir('GET', '/api/galaxia', { cookie: otraGx.cookie })).datos.momentosDuena, 'aceptado');
+    assert.equal((await pedir('POST', '/api/galaxia/dato', { cookie: otraGx.cookie, cuerpo: { clave: 'momentos', valor: 'despierto' } })).estado, 200);
+    assert.equal((await pedir('POST', '/api/galaxia/dato', { cookie: dueñaGx.cookie, cuerpo: { clave: 'momentos', valor: 'eliminado' } })).estado, 200);
+    const gxOtra = (await pedir('GET', '/api/galaxia', { cookie: otraGx.cookie })).datos;
+    assert.deepEqual([gxOtra.datos.momentos, gxOtra.momentosDuena], ['despierto', 'eliminado']); paso('lo que cada quien decide con Momentos se guarda, y la otra persona sabe si la dueña lo eliminó');
 
     console.log('Congelamiento del día 🧊');
     const congelar = (cookie, fecha) => pedir('POST', '/api/congelar', { cookie, cuerpo: { fecha } });
