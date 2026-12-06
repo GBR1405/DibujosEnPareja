@@ -980,6 +980,18 @@ function servidorAparte(env) {
     casa = (await pedir('GET', '/api/casa', { cookie: A.cookie })).datos;
     assert.deepEqual([casa.mascotas.map((m) => [m.tipo, m.nombre]), casa.tiposMascota.map((t) => t.id)], [[['siames', 'Mochito']], ['siames', 'pomerania']]); paso('se le puede cambiar el nombre, y la casa sabe qué mascotas hay');
 
+    console.log('Lumi 🧚');
+    assert.deepEqual((await pedir('GET', '/api/yo', { cookie: B.cookie })).datos.lumi, []);
+    assert.equal((await pedir('POST', '/api/lumi', { cookie: B.cookie, cuerpo: { id: 'Hola Mundo!' } })).estado, 400);
+    intentos.length = 0;
+    assert.deepEqual((await pedir('POST', '/api/lumi', { cookie: B.cookie, cuerpo: { id: 'animo-luna' } })).datos.lumi, ['animo-luna']);
+    assert.ok(intentos.some((i) => i.titulo === `${eli} dice que ya se siente mejor 💛`));
+    intentos.length = 0;
+    assert.deepEqual((await pedir('POST', '/api/lumi', { cookie: B.cookie, cuerpo: { id: 'animo-luna' } })).datos.lumi, ['animo-luna']);
+    assert.equal(intentos.length, 0);
+    assert.deepEqual((await pedir('GET', '/api/yo', { cookie: B.cookie })).datos.lumi, ['animo-luna']);
+    assert.deepEqual((await pedir('GET', '/api/yo', { cookie: A.cookie })).datos.lumi, []); paso('cuando dice que ya está mejor, la visita de Lumi no vuelve a salir (y a la pareja le llega un aviso, una sola vez)');
+
     console.log('Novedades');
     assert.equal((await pedir('GET', '/api/yo', { cookie: A.cookie })).datos.novedades, null);
     assert.deepEqual((await pedir('GET', '/api/yo', { cookie: B.cookie })).datos.novedades, { id: config.novedades.id, de: 'uno', galaxia: true }); paso('el regalo de novedades sabe si ya conoce la galaxia (para no arruinar el secreto)');

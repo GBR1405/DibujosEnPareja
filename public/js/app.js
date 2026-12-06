@@ -959,6 +959,28 @@ const PANTALLAS = {
   },
 };
 
+// 🌙 Las visitas de Lumi (lumi.js): si hay una para quien entró, sale en Hoy (una vez cada
+// vez que se abre la app, hasta que diga que ya está mejor). Con ?lumi, una de ensayo.
+let lumiRevisada = false;
+function revisarLumi() {
+  if (lumiRevisada || !sesion) return;
+  lumiRevisada = true;
+  const ensayo = new URLSearchParams(location.search).has('lumi');
+  import('./lumi.js').then(({ visitaPendiente, visitaDeLumi }) => {
+    const visita = visitaPendiente(sesion, { ensayo });
+    if (!visita) return;
+    // espera a que no haya nada encima (el regalo de novedades, una hoja); si ya no está
+    // en Hoy, sale la próxima vez que vuelva
+    const intentar = (vueltas = 0) => {
+      const enHoy = !location.hash || location.hash === '#/hoy';
+      if (!enHoy) { lumiRevisada = false; return; }
+      if (document.querySelector('.regalo, .fondo-hoja, .lumi-escena, .telon-pagina.esta') && vueltas < 200) { setTimeout(() => intentar(vueltas + 1), 700); return; }
+      visitaDeLumi(sesion, visita, { ensayo });
+    };
+    setTimeout(intentar, 1500);
+  }).catch(() => { lumiRevisada = false; });
+}
+
 let paginaAntes = null; // para el telón entre páginas (telon.js)
 async function ir() {
   if (recargarSiToca()) return;
@@ -1022,6 +1044,7 @@ async function ir() {
       telon = 0;
       cerrarTelon(t).then((ok) => { if (ok && vigente()) entrarPantalla(raiz); });
     } else entrarPantalla(raiz);
+    if (ruta === 'hoy') revisarLumi();
   } catch (e) {
     if (!vigente()) return;
     if (e.estado === 401) { ponerSesion(null); location.replace('#/entrar'); return; }

@@ -63,6 +63,25 @@ export function hadaSvg({ mini = false } = {}) {
   return el;
 }
 
+// La máscara de perrito nube (Cinnamoroll, el favorito de Eli): carita blanca, ojos
+// celestes, cachetes rosados, un rizo en la frente y las orejotas largas que se mecen. Va
+// encima de la cabeza del hada (mismo lienzo de 140 x 160), con su elástico.
+function mascaraSvg() {
+  const el = h('span', { class: 'gx-hada-mascara', 'aria-hidden': 'true' });
+  el.innerHTML = `<svg viewBox="0 0 140 160" fill="none" stroke="#3a2745" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M45 60q25-10 50 0" stroke="#ff8fb1" stroke-width="2.2"/>
+    <g class="mascara-oreja izq"><path d="M52 44c-16-2-28 8-31 26-2 15 4 25 13 24 11-1 15-16 18-34z" fill="#ffffff"/><path d="M44 54c-8 2-13 9-14 18" stroke="#cfe1ff" stroke-width="2.4"/></g>
+    <g class="mascara-oreja der"><path d="M88 44c16-2 28 8 31 26 2 15-4 25-13 24-11-1-15-16-18-34z" fill="#ffffff"/><path d="M96 54c8 2 13 9 14 18" stroke="#cfe1ff" stroke-width="2.4"/></g>
+    <ellipse cx="70" cy="60" rx="27" ry="24" fill="#ffffff"/>
+    <path d="M66 39c1-6 9-7 10-2 1 4-5 5-6 2" stroke-width="2.4"/>
+    <ellipse cx="61" cy="61" rx="3.8" ry="4.8" fill="#4f8fe0" stroke="none"/><ellipse cx="79" cy="61" rx="3.8" ry="4.8" fill="#4f8fe0" stroke="none"/>
+    <circle cx="62.2" cy="59.2" r="1.4" fill="#fff" stroke="none"/><circle cx="80.2" cy="59.2" r="1.4" fill="#fff" stroke="none"/>
+    <ellipse cx="53.5" cy="69" rx="4.6" ry="2.6" fill="#ffb3c7" stroke="none"/><ellipse cx="86.5" cy="69" rx="4.6" ry="2.6" fill="#ffb3c7" stroke="none"/>
+    <path d="M66.5 70q3.5 3 7 0" stroke-width="2.2"/>
+  </svg>`;
+  return el;
+}
+
 // ------------------------------------------------------------------ aparecer y irse
 // El hada grande, flotando arriba del diálogo. Sale volando desde `desde` (el reloj).
 export function aparecerHada({ desde = null } = {}) {
@@ -111,6 +130,13 @@ export function aparecerHada({ desde = null } = {}) {
       });
     },
     quitar() { clearInterval(polvo); el.remove(); },
+    // se pone (o se quita) la máscara de perrito nube
+    mascara(si = true) {
+      const cuerpo = el.querySelector('.gx-hada-cuerpo');
+      const ya = cuerpo.querySelector('.gx-hada-mascara');
+      if (si && !ya) cuerpo.append(mascaraSvg());
+      if (!si && ya) ya.remove();
+    },
   };
 }
 

@@ -442,7 +442,22 @@ app.get('/api/yo', async (req, res) => {
     novedades: await tocaNovedades(req.yo),
     // de quién es el rincón de las estrellas (para el botón de Hoy)
     galaxia: { para: config.galaxia.para },
+    // las visitas de Lumi que ya terminaron (public/js/lumi.js)
+    lumi: (await base.datosGalaxia(req.yo)).lumi || [],
   });
+});
+
+// Una visita de Lumi terminó con "ya estoy mejor": no vuelve a salir, y a la pareja le
+// llega un aviso (seguro quiere saberlo).
+app.post('/api/lumi', async (req, res) => {
+  const id = req.body?.id;
+  if (typeof id !== 'string' || !/^[a-z0-9-]{1,40}$/.test(id)) return res.status(400).json({ error: 'visita_invalida' });
+  const antes = (await base.datosGalaxia(req.yo)).lumi || [];
+  if (antes.includes(id)) return res.json({ ok: true, lumi: antes });
+  const lumi = [...antes, id].slice(-30);
+  await base.guardarDatoGalaxia(req.yo, 'lumi', lumi);
+  await avisarA(parejaDe(req.yo), `${NOMBRES[req.yo]} dice que ya se siente mejor 💛`, 'Leyó tu mensajito con Lumi.', { tag: 'lumi' });
+  return res.json({ ok: true, lumi });
 });
 
 app.post('/api/novedades/visto', async (req, res) => {

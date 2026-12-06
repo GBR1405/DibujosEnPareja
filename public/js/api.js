@@ -53,6 +53,7 @@ export const api = {
   cuadro: (cuerpo) => pedir('POST', '/api/casa/cuadro', cuerpo),
   vida: (cuerpo) => pedir('POST', '/api/casa/vida', cuerpo),
   adoptar: (tipo, nombre) => pedir('POST', '/api/casa/adoptar', { tipo, nombre }),
+  lumiListo: (id) => pedir('POST', '/api/lumi', { id }),
   nombrarMascota: (id, nombre) => pedir('POST', '/api/casa/mascota', { id, nombre }),
   avatar: (imagen) => pedir('POST', '/api/avatar', { imagen }),
   // pregunta del día y cartitas

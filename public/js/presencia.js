@@ -5,6 +5,11 @@
 //   - Si los dos están en línea aparece una pestañita a la derecha. Al tocarla sale un
 //     panel para mandarle una reacción (sale grandota arriba en su pantalla), un mensajito
 //     que pasa y se va (no se guarda en ningún lado) o una fotito chiquita (una cada 3 min).
+//   - Por si algo pasó muy rápido (escribe rapidito, o la fotito se fue antes de verla): en
+//     el panel salen "Lo último que te mandó", las 2 últimas cosas que llegaron (si llega una
+//     nueva, se borra la más vieja). Solo en la memoria de este aparato y por un ratito
+//     (15 min): al cerrar la app se olvidan. La pestañita muestra cuántas hay sin ver, y se
+//     queda aunque tu pareja ya se haya ido, mientras haya algo para ver.
 //
 // Para no gastar peticiones: la app "late" (POST /api/presencia) cada 45 s si estás sola,
 // cada 20 s si tu pareja también está, cada 5 s solo mientras el panel está abierto o
@@ -27,6 +32,21 @@ let panel = null;
 let fotitoEspera = 0; // segundos (según el servidor) para poder mandar otra fotito
 let fotitoDesde = 0;
 let reacciones = ['❤️', '🥰', '😘', '🤗', '😂', '🥺', '🌟', '🔥', '👀', '💐'];
+
+// Las 2 últimas cosas que te mandaron (solo en memoria, por un ratito).
+const MAX_RECIENTES = 2;
+const DURAN_RECIENTES = 15 * 60000;
+let recientes = []; // { tipo, texto, imagen, cuando }
+let sinVer = 0;
+const vigentes = () => recientes.filter((x) => Date.now() - x.cuando < DURAN_RECIENTES);
+function guardarReciente(s) {
+  recientes = [...vigentes(), { tipo: s.tipo, texto: s.texto || null, imagen: s.imagen || null, cuando: Date.now() }].slice(-MAX_RECIENTES);
+  if (!panel) sinVer = Math.min(MAX_RECIENTES, sinVer + 1);
+}
+const hace = (t) => {
+  const m = Math.floor((Date.now() - t) / 60000);
+  return m < 1 ? 'recién' : `hace ${m} min`;
+};
 
 // ------------------------------------------------------------------ lo de arriba
 let cielo = null;
@@ -120,25 +140,54 @@ function procesar(r) {
     if (s.tipo === 'reaccion') mostrarReaccion(s.texto);
     else if (s.tipo === 'mensaje') mostrarMensaje(s.texto);
     else if (s.tipo === 'imagen' && s.imagen) mostrarImagen(s.imagen);
+    else continue;
+    guardarReciente(s);
   }
+  if ((r.senales || []).length) { pintarPestana(); if (panel) panel.recientes(); }
 }
 
 // ------------------------------------------------------------------ la pestañita
 let pestana = null;
+let cuentaPestana = null;
+let relojRecientes = null;
 function pintarPestana() {
   const juntos = estadoPareja && estadoPareja !== 'fuera';
-  if (!juntos) {
+  const hayRecientes = vigentes().length > 0;
+  // si ya no hay nada que ver, que se vaya cuando venzan los recientes
+  clearTimeout(relojRecientes);
+  if (hayRecientes) relojRecientes = setTimeout(pintarPestana, DURAN_RECIENTES - (Date.now() - Math.min(...vigentes().map((x) => x.cuando))) + 500);
+  if (!juntos && !hayRecientes) {
     if (pestana) { pestana.classList.remove('visible'); const p = pestana; pestana = null; setTimeout(() => p.remove(), 400); }
     if (panel) panel.cerrar();
     return;
   }
   if (!pestana) {
-    pestana = h('button', { type: 'button', class: 'pres-pestana', 'aria-label': `${sesion.pareja.nombre} está en línea: toca para mandarle algo`, onclick: () => abrirPanel() },
-      caritaDe(sesion.pareja, 'chica'), h('span', { class: 'pres-pestana-punto', 'aria-hidden': 'true' }));
+    cuentaPestana = h('span', { class: 'pres-pestana-cuenta', 'aria-hidden': 'true' });
+    pestana = h('button', { type: 'button', class: 'pres-pestana', onclick: () => abrirPanel() },
+      caritaDe(sesion.pareja, 'chica'), h('span', { class: 'pres-pestana-punto', 'aria-hidden': 'true' }), cuentaPestana);
     document.body.append(pestana);
     requestAnimationFrame(() => pestana && pestana.classList.add('visible'));
   }
   pestana.classList.toggle('dibujando', estadoPareja === 'dibujando');
+  pestana.classList.toggle('fuera', !juntos);
+  cuentaPestana.textContent = sinVer ? String(sinVer) : '';
+  cuentaPestana.hidden = !sinVer;
+  const n = sesion.pareja.nombre;
+  pestana.setAttribute('aria-label', juntos
+    ? `${n} está en línea: toca para mandarle algo${sinVer ? ` (te mandó ${sinVer} cosa${sinVer > 1 ? 's' : ''})` : ''}`
+    : `Lo último que te mandó ${n}`);
+  if (panel) panel.actualizar();
+}
+
+// Ver una fotito en grande (se cierra tocando).
+function verGrande(src) {
+  const capa = h('div', { class: 'pres-grande', role: 'dialog', 'aria-label': `Fotito de ${sesion.pareja.nombre}` }, h('img', { src, alt: `Fotito de ${sesion.pareja.nombre}` }));
+  const cerrar = () => { capa.classList.remove('visible'); setTimeout(() => capa.remove(), 300); document.removeEventListener('keydown', tecla); };
+  const tecla = (e) => { if (e.key === 'Escape') cerrar(); };
+  capa.addEventListener('click', cerrar);
+  document.addEventListener('keydown', tecla);
+  document.body.append(capa);
+  requestAnimationFrame(() => capa.classList.add('visible'));
 }
 
 // ------------------------------------------------------------------ el panel
@@ -228,9 +277,25 @@ function abrirPanel() {
     input.click();
   });
 
-  const cerrarBoton = h('button', { type: 'button', class: 'pres-cerrar', 'aria-label': 'Cerrar' }, '×');
-  const el = h('aside', { class: 'pres-panel', role: 'dialog', 'aria-label': `Jugar con ${n}` },
-    h('header', { class: 'pres-panel-cabeza' }, caritaDe(sesion.pareja, 'chica'), h('div', null, h('strong', null, n), estado), cerrarBoton),
+  // lo último que te mandó (las 2 últimas, la más nueva arriba)
+  const listaRecientes = h('div', { class: 'pres-recientes' });
+  const seccionRecientes = h('section', { class: 'pres-recientes-caja' },
+    h('p', { class: 'pres-panel-titulo' }, 'Lo último que te mandó'), listaRecientes,
+    h('p', { class: 'pres-panel-ayuda' }, 'Las 2 últimas, por si pasaron muy rápido. Solo aquí y por un ratito.'));
+  const pintarRecientes = () => {
+    const lista = vigentes().slice().reverse();
+    seccionRecientes.hidden = !lista.length;
+    listaRecientes.replaceChildren(...lista.map((x) => {
+      const cuando = h('small', { class: 'pres-reciente-cuando' }, hace(x.cuando));
+      if (x.tipo === 'imagen') {
+        return h('button', { type: 'button', class: 'pres-reciente imagen', 'aria-label': `Ver la fotito de ${n} en grande`, onclick: () => verGrande(x.imagen) }, h('img', { src: x.imagen, alt: '' }), h('span', null, h('b', null, '📷 Una fotito (tócala)'), cuando));
+      }
+      if (x.tipo === 'reaccion') return h('div', { class: 'pres-reciente reaccion' }, h('span', { class: 'pres-reciente-emoji' }, x.texto), h('span', null, h('b', null, 'Una reacción'), cuando));
+      return h('div', { class: 'pres-reciente mensaje' }, h('p', null, x.texto), cuando);
+    }));
+  };
+  // (si tu pareja ya se fue, solo se ve lo último que te mandó)
+  const paraMandar = h('div', { class: 'pres-mandar' },
     h('p', { class: 'pres-panel-titulo' }, 'Mándale una reacción'),
     h('div', { class: 'pres-emojis' }, botones),
     h('p', { class: 'pres-panel-titulo' }, 'Un mensajito'),
@@ -238,11 +303,18 @@ function abrirPanel() {
     h('p', { class: 'pres-panel-ayuda' }, 'Le sale arriba en su pantalla y se va. No se guarda en ningún lado.'),
     botonFoto,
     nota);
+
+  const cerrarBoton = h('button', { type: 'button', class: 'pres-cerrar', 'aria-label': 'Cerrar' }, '×');
+  const el = h('aside', { class: 'pres-panel', role: 'dialog', 'aria-label': `Jugar con ${n}` },
+    h('header', { class: 'pres-panel-cabeza' }, caritaDe(sesion.pareja, 'chica'), h('div', null, h('strong', null, n), estado), cerrarBoton),
+    seccionRecientes,
+    paraMandar);
   document.body.append(el);
   requestAnimationFrame(() => el.classList.add('abierto'));
   if (pestana) pestana.classList.add('oculta');
 
-  const fuera = (e) => { if (!el.contains(e.target) && e.target !== pestana && !(pestana && pestana.contains(e.target))) cerrar(); };
+  // (tocar afuera lo cierra; la fotito en grande no cuenta como "afuera")
+  const fuera = (e) => { if (!el.contains(e.target) && !e.target.closest('.pres-grande') && e.target !== pestana && !(pestana && pestana.contains(e.target))) cerrar(); };
   const tecla = (e) => { if (e.key === 'Escape') cerrar(); };
   setTimeout(() => document.addEventListener('pointerdown', fuera), 0);
   document.addEventListener('keydown', tecla);
@@ -252,17 +324,28 @@ function abrirPanel() {
     clearInterval(relojFoto);
     document.removeEventListener('pointerdown', fuera);
     document.removeEventListener('keydown', tecla);
+    clearInterval(relojCuando);
     el.classList.remove('abierto');
     setTimeout(() => el.remove(), 400);
     if (pestana) pestana.classList.remove('oculta');
+    pintarPestana();
     programar();
   }
   cerrarBoton.addEventListener('click', cerrar);
   panel = {
     cerrar,
-    actualizar() { estado.textContent = estadoPareja === 'dibujando' ? '✏️ está dibujando' : '💚 en línea'; },
+    actualizar() {
+      const juntos = estadoPareja && estadoPareja !== 'fuera';
+      estado.textContent = !juntos ? '🌙 salió de la app' : estadoPareja === 'dibujando' ? '✏️ está dibujando' : '💚 en línea';
+      estado.classList.toggle('fuera', !juntos);
+      paraMandar.hidden = !juntos;
+    },
+    recientes() { sinVer = 0; pintarRecientes(); if (cuentaPestana) cuentaPestana.hidden = true; },
   };
   panel.actualizar();
+  panel.recientes();
+  // (el "hace X min" se va actualizando)
+  const relojCuando = setInterval(pintarRecientes, 30000);
   latir(); // de una vez, y desde ahora cada 5 s mientras esté abierto
 }
 
@@ -302,6 +385,9 @@ export function pararPresencia() {
   observador.disconnect();
   if (panel) panel.cerrar();
   if (pestana) { pestana.remove(); pestana = null; }
+  clearTimeout(relojRecientes);
+  recientes = [];
+  sinVer = 0;
   sesion = null;
   estadoPareja = null;
 }

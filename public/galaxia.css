@@ -1528,3 +1528,153 @@ body.en-galaxia .aviso { border-color: rgba(255, 255, 255, .25); background: #26
 .gx-hada-previa { display: grid; min-height: 150px; place-items: center; border: 2px dashed rgba(255, 255, 255, .25); background: rgba(255, 255, 255, .06); }
 .gx-hada-previa-vacia { font-size: 3rem; opacity: .7; }
 .mo-foto-boton { position: relative; cursor: pointer; }
+
+/* ================================================================ 🌙 la visita de Lumi en Hoy (lumi.js) */
+.lumi-escena {
+  --mano: 'Caveat', 'Segoe Print', 'Comic Sans MS', cursive;
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  overflow: hidden;
+  background: radial-gradient(120% 80% at 72% 8%, #3d3c92 0%, #24225f 42%, #110e33 100%);
+  color: #fff;
+  opacity: 0;
+  transition: opacity .9s ease;
+  touch-action: manipulation;
+}
+.lumi-escena.abierta { opacity: 1; }
+.lumi-escena.se-va { opacity: 0; transition-duration: .75s; }
+.lumi-estrellas i {
+  position: absolute;
+  width: var(--tam, 3px);
+  height: var(--tam, 3px);
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 6px #fff;
+  animation: lumi-titila var(--t) ease-in-out var(--r) infinite alternate;
+}
+@keyframes lumi-titila { from { opacity: .2; transform: scale(.6); } to { opacity: 1; transform: scale(1.2); } }
+.lumi-luna {
+  position: absolute;
+  right: 7%;
+  top: calc(var(--arriba) + 8%);
+  z-index: 1;
+  width: min(38vw, 190px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle at 38% 34%, #fffdf2, #fff1c2 46%, #f3d98f 82%);
+  box-shadow: 0 0 40px 10px rgba(255, 240, 190, .45), 0 0 120px 40px rgba(255, 230, 170, .16);
+  transition: filter 1.2s ease, box-shadow 1.2s ease, scale 1.2s ease;
+  animation: lumi-luna 7s ease-in-out infinite alternate;
+}
+.lumi-luna i { position: absolute; border-radius: 50%; background: rgba(214, 182, 112, .32); }
+.lumi-luna i:nth-child(1) { left: 22%; top: 30%; width: 18%; height: 18%; }
+.lumi-luna i:nth-child(2) { left: 56%; top: 54%; width: 24%; height: 24%; }
+.lumi-luna i:nth-child(3) { left: 40%; top: 72%; width: 10%; height: 10%; }
+.lumi-luna.brilla { scale: 1.07; box-shadow: 0 0 60px 22px rgba(255, 240, 190, .7), 0 0 180px 70px rgba(255, 230, 170, .3); }
+.lumi-luna.tapada { filter: brightness(calc(.5 + .5 * var(--claridad, 0))) saturate(calc(.6 + .4 * var(--claridad, 0))); }
+@keyframes lumi-luna { to { transform: translateY(8px); } }
+
+/* la carta */
+.lumi-sobre { position: absolute; left: 50%; top: 42%; z-index: 80; width: 130px; margin: -46px 0 0 -65px; filter: drop-shadow(0 12px 30px rgba(0, 0, 0, .45)); }
+.lumi-sobre svg { display: block; width: 100%; overflow: visible; }
+.lumi-sobre .solapa { transform-origin: 60px 22px; transition: transform .55s ease; }
+.lumi-sobre.abierto .solapa { transform: scaleY(-1); }
+.lumi-carta {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  z-index: 80;
+  width: min(88vw, 390px);
+  max-height: 78vh;
+  overflow: auto;
+  padding: 20px 22px 18px;
+  border-radius: 22px;
+  background: #fffdf7;
+  color: #3a2745;
+  box-shadow: 0 22px 60px rgba(0, 0, 0, .5), 0 0 0 6px rgba(255, 255, 255, .14), 0 0 80px rgba(255, 214, 242, .25);
+  opacity: 0;
+  transform: translate(-50%, -44%) scale(.9) rotate(-1.5deg);
+  transition: opacity .5s ease, transform .65s cubic-bezier(.2, 1.3, .4, 1);
+}
+.lumi-carta.abierta { opacity: 1; transform: translate(-50%, -50%) rotate(-1.5deg); }
+.lumi-carta.se-va { opacity: 0; transform: translate(-50%, -58%) scale(.95) rotate(-1.5deg); transition-duration: .45s; }
+.lumi-carta-para { margin: 0 0 8px; font-family: var(--display); font-size: .95rem; color: #d0569a; }
+.lumi-carta-texto {
+  min-height: 7.2em;
+  margin: 0;
+  background: repeating-linear-gradient(transparent 0 1.16em, rgba(143, 196, 255, .35) 1.16em 1.2em);
+  font-family: var(--mano);
+  font-size: 1.6rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.lumi-carta-firma { margin: 10px 0 0; font-family: var(--mano); font-size: 1.6rem; font-weight: 700; text-align: right; color: #d0569a; }
+.lumi-carta-boton { display: flex; margin: 14px auto 0; opacity: 0; transform: translateY(6px); transition: opacity .4s ease, transform .4s ease; pointer-events: none; }
+.lumi-carta-boton.visible { opacity: 1; transform: none; pointer-events: auto; }
+
+/* las nubecitas que tapan la luna */
+.lumi-nubes { position: absolute; inset: 0; z-index: 62; transition: opacity .8s ease; } /* (encima del hada, debajo de los diálogos) */
+.lumi-nubes.se-va { opacity: 0; }
+.lumi-nube {
+  position: absolute;
+  width: min(25vw, 112px);
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  animation: lumi-nube-entra .6s cubic-bezier(.2, 1.4, .4, 1) calc(var(--i) * 90ms) both;
+  -webkit-tap-highlight-color: transparent;
+}
+.lumi-nube svg { display: block; width: 100%; overflow: visible; filter: drop-shadow(0 6px 14px rgba(0, 0, 0, .3)); animation: lumi-nube-va var(--d) ease-in-out infinite alternate; }
+.lumi-nube.pum { animation: lumi-pum .45s ease-out forwards; pointer-events: none; }
+@keyframes lumi-nube-entra { from { opacity: 0; transform: scale(.3); } }
+@keyframes lumi-nube-va { from { transform: translate(calc(var(--x) * -1), 0); } to { transform: translate(var(--x), -8px); } }
+@keyframes lumi-pum { 40% { opacity: 1; transform: scale(1.25); } to { opacity: 0; transform: scale(1.6); } }
+.lumi-corazon { position: absolute; z-index: 45; font-size: 1.9rem; transform: translate(-50%, -50%); animation: lumi-corazon 1.4s ease-out forwards; pointer-events: none; }
+@keyframes lumi-corazon { to { opacity: 0; transform: translate(-50%, -150%) scale(1.3); } }
+.lumi-cuenta {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--abajo) + 30px);
+  z-index: 90;
+  margin: 0;
+  padding: .4em 1.1em;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .14);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  font-family: var(--display);
+  font-size: 1.1rem;
+  transform: translateX(-50%);
+}
+.lumi-saltar { position: absolute; top: calc(var(--arriba) + 14px); left: 14px; z-index: 90; padding: 6px 10px; border: 0; background: none; color: rgba(235, 240, 255, .75); font-size: .9rem; text-decoration: underline; }
+
+/* respirar juntas */
+.lumi-respira {
+  position: absolute;
+  left: 50%;
+  top: 54%;
+  z-index: 50;
+  width: 160px;
+  height: 160px;
+  margin: -80px 0 0 -80px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 246, 201, .95), rgba(255, 214, 242, .65) 52%, rgba(207, 225, 255, .18) 72%, transparent 74%);
+  box-shadow: 0 0 70px rgba(255, 214, 242, .45);
+  transform: scale(.5);
+  transition: transform 4s ease-in-out, opacity .6s ease;
+}
+.lumi-respira.grande { transform: scale(1.35); }
+.lumi-respira-texto { position: absolute; left: 0; right: 0; top: calc(54% + 128px); z-index: 50; margin: 0; font-family: var(--mano); font-size: 2.1rem; font-weight: 700; text-align: center; color: #fff6c9; text-shadow: 0 0 18px rgba(255, 214, 242, .6); transition: opacity .6s ease; }
+.lumi-respira.se-va, .lumi-respira-texto.se-va { opacity: 0; }
+
+/* la máscara de perrito nube del hada */
+.gx-hada-cuerpo { position: relative; }
+.gx-hada-mascara { position: absolute; inset: 0; display: block; animation: gx-mascara-pone .55s cubic-bezier(.3, 1.6, .5, 1) both; }
+.gx-hada-mascara svg { display: block; width: 100%; height: auto; overflow: visible; }
+.gx-hada-mascara .mascara-oreja.izq { transform-origin: 50px 46px; animation: gx-oreja 1.5s ease-in-out infinite alternate; }
+.gx-hada-mascara .mascara-oreja.der { transform-origin: 90px 46px; animation: gx-oreja-d 1.5s ease-in-out infinite alternate; }
+@keyframes gx-oreja { from { transform: rotate(-7deg); } to { transform: rotate(9deg); } }
+@keyframes gx-oreja-d { from { transform: rotate(7deg); } to { transform: rotate(-9deg); } }
+@keyframes gx-mascara-pone { from { opacity: 0; transform: translateY(-34px) scale(.6); } }
