@@ -43,6 +43,7 @@ const TRAZOS = {
   moneda: '<circle cx="16" cy="16" r="10.5"/><path d="M16 9.5v13M19.6 12.4c-.8-1-2-1.5-3.6-1.5-2 0-3.5 1-3.5 2.6 0 3.6 7 1.8 7 5.3 0 1.6-1.5 2.6-3.5 2.6-1.6 0-2.9-.6-3.7-1.6"/>',
   capas: '<path d="M16 5.5L27 11l-11 5.5L5 11z"/><path d="M5 16l11 5.5L27 16"/><path d="M5 21l11 5.5L27 21"/>',
   gotero: '<path d="M19.5 5.5l7 7"/><path d="M22.5 8.5L10.2 20.8a2 2 0 0 0-.5.9l-.9 3.8 3.8-.9a2 2 0 0 0 .9-.5L25.8 11.8"/><path d="M17.8 9.8l4.4 4.4"/><path d="M5.5 27l3-3"/>',
+  estabilizador: '<path d="M4.5 25.5c5.5 0 8.6-3.8 11-8.6"/><path d="M15.5 16.9l6.6-7" stroke-dasharray="1.4 3.2"/><circle cx="24.6" cy="7.4" r="2.8"/>',
   ajustes: '<path d="M6 9.5h10M23.5 9.5H26M6 16h3.5M16.5 16H26M6 22.5h12.5M25.5 22.5h.5"/><circle cx="20" cy="9.5" r="3.2"/><circle cx="13" cy="16" r="3.2"/><circle cx="22" cy="22.5" r="3.2"/>',
   espejo: '<path d="M16 4.5v23" stroke-dasharray="2.2 3.2"/><path d="M12 9.5L5.5 16l6.5 6.5z"/><path d="M20 9.5l6.5 6.5-6.5 6.5z" fill="currentColor"/>',
   redondo: '<path d="M7 25l1.7-5.8L21.9 6a2.7 2.7 0 0 1 3.8 3.8L12.5 23z"/><path d="M8.7 19.2l4.1 4.1"/><path d="M5.5 27.5l1.4-2.8"/>',

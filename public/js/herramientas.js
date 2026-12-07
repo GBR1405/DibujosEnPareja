@@ -81,6 +81,7 @@ function pincelGuardado() {
     pincel: PINCELES.some((x) => x.id === p.pincel) ? p.pincel : 'redondo',
     opacidad: entre(p.opacidad, 0.1, 1, 1),
     estabilizador: entre(p.estabilizador, 0, 10, 0),
+    estabBorrador: entre(p.estabBorrador, 0, 10, 0),
   };
 }
 
@@ -91,6 +92,8 @@ const grosorDeBarra = (v) => Math.round(GROSOR.min * RAZON ** (v / 100) * 10) / 
 const barraDeGrosor = (g) => Math.round((100 * Math.log(g / GROSOR.min)) / Math.log(RAZON));
 const nombreDeGrosor = (v) => (v < 22 ? 'muy fino' : v < 42 ? 'fino' : v < 60 ? 'mediano' : v < 80 ? 'grueso' : 'muy grueso');
 const nombreDeEstabilizador = (v) => (v === 0 ? 'apagado' : v <= 3 ? 'suave' : v <= 6 ? 'medio' : 'fuerte');
+const rayitasDeEstabilizador = (v) => (v === 0 ? 0 : v <= 3 ? 1 : v <= 6 ? 2 : 3);
+const NIVELES_ESTAB = [0, 3, 6, 10]; // (el botón de la barra va saltando entre estos)
 
 // `limites`: { paleta: [hex…] (solo esos colores), sinBalde, sinFormas, sinGotero }
 export function crearDock({ lienzo, area, limites = {} }) {
@@ -101,13 +104,14 @@ export function crearDock({ lienzo, area, limites = {} }) {
   e.pincel = guardado.pincel;
   e.opacidad = guardado.opacidad;
   e.estabilizador = guardado.estabilizador;
+  e.estabBorrador = guardado.estabBorrador;
   e.color = paletaFija ? paletaFija[0] : guardado.color || e.color;
   let grupo = paletaFija ? 0 : guardado.grupo;
   let explicoBalde = false;
   let anterior = 'pluma'; // a dónde vuelve el gotero
   const recordar = () => {
     if (paletaFija) return; // con colores prestados (reto) no se toca lo guardado
-    guardarJSON(CLAVE_PINCEL, { grupo, color: e.color, grosor: e.grosor, pincel: e.pincel, opacidad: e.opacidad, estabilizador: e.estabilizador });
+    guardarJSON(CLAVE_PINCEL, { grupo, color: e.color, grosor: e.grosor, pincel: e.pincel, opacidad: e.opacidad, estabilizador: e.estabilizador, estabBorrador: e.estabBorrador });
   };
 
   // ---- botones de herramienta
@@ -118,6 +122,22 @@ export function crearDock({ lienzo, area, limites = {} }) {
     botones[clave] = b;
     return b;
   };
+
+  // ---- el estabilizador: uno para el pincel y otro para el borrador
+  const estabDeBorrador = () => e.herramienta === 'borrador';
+  const estabActual = () => (estabDeBorrador() ? e.estabBorrador : e.estabilizador);
+  const ponerEstab = (v) => { if (estabDeBorrador()) e.estabBorrador = v; else e.estabilizador = v; };
+  const quienEstab = () => (estabDeBorrador() ? 'del borrador' : 'del pincel');
+  // En la barra: cada toque lo cambia (apagado → suave → medio → fuerte → apagado).
+  function siguienteEstab() {
+    const v = estabActual();
+    const otro = NIVELES_ESTAB.find((n) => n > v) ?? 0;
+    ponerEstab(otro);
+    recordar();
+    actualizar();
+    if (panel && panel.de === 'ajustes') repintarPanel();
+    aviso(`Estabilizador ${quienEstab()}: ${nombreDeEstabilizador(otro)}`);
+  }
 
   // ---- paneles flotantes
   let panel = null; // { el, de }
@@ -201,7 +221,7 @@ export function crearDock({ lienzo, area, limites = {} }) {
 
   function panelAjustes() {
     const textoOpacidad = h('span', { class: 'ajuste-valor' }, `${Math.round(e.opacidad * 100)} %`);
-    const textoEstab = h('span', { class: 'ajuste-valor' }, nombreDeEstabilizador(e.estabilizador));
+    const textoEstab = h('span', { class: 'ajuste-valor' }, nombreDeEstabilizador(estabActual()));
     return [
       h('label', { class: 'ajuste' }, h('span', { class: 'ajuste-nombre' }, 'Opacidad del pincel'), textoOpacidad,
         h('input', {
@@ -209,13 +229,13 @@ export function crearDock({ lienzo, area, limites = {} }) {
           oninput: (ev) => { e.opacidad = Number(ev.target.value) / 100; textoOpacidad.textContent = `${ev.target.value} %`; actualizarPincel(); },
           onchange: recordar,
         })),
-      h('label', { class: 'ajuste' }, h('span', { class: 'ajuste-nombre' }, 'Estabilizador'), textoEstab,
+      h('label', { class: 'ajuste' }, h('span', { class: 'ajuste-nombre' }, `Estabilizador ${quienEstab()}`), textoEstab,
         h('input', {
-          type: 'range', class: 'ajuste-barra', min: '0', max: '10', step: '1', value: String(e.estabilizador),
-          oninput: (ev) => { e.estabilizador = Number(ev.target.value); textoEstab.textContent = nombreDeEstabilizador(e.estabilizador); },
+          type: 'range', class: 'ajuste-barra', min: '0', max: '10', step: '1', value: String(estabActual()),
+          oninput: (ev) => { ponerEstab(Number(ev.target.value)); textoEstab.textContent = nombreDeEstabilizador(estabActual()); actualizar(); },
           onchange: recordar,
         })),
-      h('p', { class: 'panel-ayuda' }, 'El estabilizador suaviza el pulso: la línea sigue a tu dedo más despacito y sale más pareja.'),
+      h('p', { class: 'panel-ayuda' }, 'El estabilizador suaviza el pulso: la línea va atada a tu dedo con una cuerdita y sale más pareja. El pincel y el borrador tienen cada uno el suyo (también se cambia con el botón de la cuerdita, arriba).'),
       h('div', { class: 'panel-botones' },
         !limites.sinEspejo && h('button', {
           type: 'button', class: `chip ${e.espejo ? 'activa' : ''}`, 'aria-pressed': Boolean(e.espejo),
@@ -379,6 +399,15 @@ export function crearDock({ lienzo, area, limites = {} }) {
     botones.capas.classList.toggle('activa', panel?.de === 'capas');
     botones.ajustes.classList.toggle('activa', panel?.de === 'ajustes');
     botones.ajustes.classList.toggle('con-espejo', Boolean(e.espejo));
+    // el botón de la cuerdita: rayitas según el nivel (0 a 3), del pincel o del borrador
+    const nivel = estabActual();
+    const rayitas = rayitasDeEstabilizador(nivel);
+    botones.estab.replaceChildren(icono('estabilizador'), h('span', { class: 'herramienta-nombre' }, 'Estabilizador'),
+      h('span', { class: 'estab-nivel', 'aria-hidden': 'true' }, [1, 2, 3].map((i) => h('i', { class: i <= rayitas ? 'si' : '' }))));
+    botones.estab.classList.toggle('prendido', rayitas > 0);
+    botones.estab.classList.toggle('apagada', e.herramienta === 'balde' || e.herramienta === 'gotero' || e.herramienta === 'formas');
+    botones.estab.setAttribute('aria-label', `Estabilizador ${quienEstab()}: ${nombreDeEstabilizador(nivel)} (toca para cambiarlo)`);
+    botones.estab.title = `Estabilizador ${quienEstab()}: ${nombreDeEstabilizador(nivel)}`;
     for (const el of coloresEl.querySelectorAll('.color[data-color]')) {
       const si = el.dataset.color === e.color;
       el.classList.toggle('activa', si);
@@ -394,6 +423,7 @@ export function crearDock({ lienzo, area, limites = {} }) {
       boton('deshacer', 'Deshacer', 'deshacer', () => lienzo.deshacer(), 'accion'),
       boton('rehacer', 'Rehacer', 'rehacer', () => lienzo.rehacer(), 'accion'),
       filaPincel,
+      boton('estab', 'Estabilizador', 'estabilizador', siguienteEstab, 'accion estab'),
       boton('ajustes', '', 'ajustes', () => abrirPanel('ajustes', panelAjustes, 'Ajustes'), 'accion')),
     h('div', { class: 'herramientas' },
       boton('pluma', 'Pincel', 'redondo', () => elegirHerramienta('pluma')),

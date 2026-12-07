@@ -1892,6 +1892,13 @@ body.modo-dibujo .efecto-racha { display: none; }
   line-height: 1;
 }
 .herramienta.con-espejo { background: var(--menta); }
+/* el botón de la cuerdita (estabilizador): rayitas de nivel abajo */
+.herramienta.estab .icono { margin-top: -6px; }
+.estab-nivel { position: absolute; left: 50%; bottom: 6px; display: flex; gap: 2px; transform: translateX(-50%); pointer-events: none; }
+.estab-nivel i { width: 6px; height: 3px; border-radius: 2px; background: currentColor; opacity: .2; }
+.estab-nivel i.si { opacity: .85; }
+.herramienta.estab.prendido { background: var(--lila, #e3d8ff); }
+.herramienta.estab.apagada { opacity: .45; }
 .paleta.fija .colores { grid-template-columns: repeat(3, minmax(0, 64px)); justify-content: center; }
 .paleta.fija .paleta-nombre { justify-content: center; }
 .color-nuevo .color-punto { display: grid; place-items: center; background: conic-gradient(#ff6f91, #ffcf4a, #7fdcc0, #8fc4ff, #c9a8ff, #ff6f91); }
