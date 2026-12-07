@@ -573,16 +573,106 @@ export function crearLienzo(caja, opciones = {}) {
     return [(e.clientX - rect.left) * (W / rect.width), (e.clientY - rect.top) * (H / rect.height), w];
   }
 
-  // Estabilizador: el punto que se dibuja persigue al dedo (más lento mientras más fuerte).
-  function suavizar(p) {
-    const nivel = Number(estado.estabilizador) || 0;
-    if (!nivel || !activo.suave) { activo.suave = p.slice(); return p.slice(); }
-    const k = 1 - Math.min(0.9, nivel * 0.085);
-    const s = activo.suave;
-    s[0] += (p[0] - s[0]) * k;
-    s[1] += (p[1] - s[1]) * k;
-    s[2] += (p[2] - s[2]) * k;
-    return [s[0], s[1], s[2]];
+  // Estabilizador ("la cuerdita"): el pincel va atado al dedo con una cuerdita invisible y
+  // solo se mueve cuando la cuerdita se estira, así los temblores chiquitos no se dibujan y
+  // las curvas salen redonditas. Encima, cada punto se promedia con los últimos (más
+  // mientras más fuerte) para que no queden piquitos. Todo se mide por distancia, no por
+  // tiempo: se siente igual con el dedo, con el Apple Pencil o en pantallas rápidas. Al
+  // soltar, la línea termina siguiendo el camino del dedo hasta donde lo levantaste.
+  function crearEstab(p) {
+    const nivel = Math.max(0, Math.min(10, Number(estado.estabilizador) || 0));
+    if (!nivel) return null;
+    const escala = W / rect.width; // (de px de pantalla a px del lienzo)
+    return {
+      escala,
+      cuerda: (2 + nivel * 2.6) * escala, // de 4.6 a 28 px de pantalla
+      ventana: 2 + Math.round(nivel * 0.9), // de 3 a 11 puntos
+      paso: 1.2 * escala,
+      pincel: p.slice(),
+      dedo: p.slice(),
+      recientes: [p.slice()],
+      camino: [p.slice()], // por dónde fue el dedo (para terminar)
+    };
+  }
+  // El promedio de los últimos lugares del pincel (los más nuevos pesan más: menos atraso).
+  function promediar(est) {
+    est.recientes.push(est.pincel.slice());
+    if (est.recientes.length > est.ventana) est.recientes.shift();
+    const r = [0, 0, 0];
+    let total = 0;
+    est.recientes.forEach((q, i) => { const w = i + 1; r[0] += q[0] * w; r[1] += q[1] * w; r[2] += q[2] * w; total += w; });
+    return [r[0] / total, r[1] / total, r[2] / total];
+  }
+  // Tira del pincel hacia `q` si la cuerdita (de largo `cuerda`) se estiró.
+  function tirar(est, q, cuerda) {
+    const b = est.pincel;
+    const dx = q[0] - b[0];
+    const dy = q[1] - b[1];
+    const d = Math.hypot(dx, dy);
+    b[2] += (q[2] - b[2]) * 0.25;
+    if (d <= cuerda) return null;
+    const m = (d - cuerda) / d;
+    b[0] += dx * m;
+    b[1] += dy * m;
+    return promediar(est);
+  }
+  // Los puntos que se dibujan cuando el dedo llega a `p` (pueden ser ninguno).
+  function suavizar(est, p) {
+    if (!est) return [p];
+    const salen = [];
+    const u = est.dedo;
+    const n = Math.max(1, Math.ceil(Math.hypot(p[0] - u[0], p[1] - u[1]) / est.paso));
+    for (let i = 1; i <= n; i += 1) {
+      const t = i / n;
+      const q = [u[0] + (p[0] - u[0]) * t, u[1] + (p[1] - u[1]) * t, u[2] + (p[2] - u[2]) * t];
+      est.camino.push(q);
+      const r = tirar(est, q, est.cuerda);
+      if (r) salen.push(r);
+    }
+    if (est.camino.length > 600) est.camino.splice(0, est.camino.length - 600);
+    est.dedo = p.slice();
+    return salen;
+  }
+  // Al soltar: la cuerdita se va acortando mientras recorre lo último que hizo el dedo, y
+  // el promedio se vacía, hasta llegar justo donde lo levantaste.
+  function alcanzar(est) {
+    const salen = [];
+    const c = est.camino;
+    let k = c.length - 1;
+    let mejor = Infinity;
+    const hasta = Math.max(0, c.length - Math.ceil((est.cuerda / est.paso) * 4) - 2);
+    for (let i = c.length - 1; i >= hasta; i -= 1) {
+      const d = Math.hypot(c[i][0] - est.pincel[0], c[i][1] - est.pincel[1]);
+      if (d < mejor) { mejor = d; k = i; }
+    }
+    const resto = c.slice(k + 1);
+    resto.forEach((q, i) => { const t = (i + 1) / resto.length; const r = tirar(est, q, est.cuerda * (1 - t * t)); if (r) salen.push(r); });
+    if (!resto.length) { const r = tirar(est, est.dedo, 0); if (r) salen.push(r); }
+    for (let i = 0; i < est.ventana; i += 1) salen.push(promediar(est));
+    return salen;
+  }
+  // La cuerdita, dibujadita (punteada) entre el pincel y el dedo, para que se entienda.
+  function pintarCuerdita(est) {
+    limpiarVista();
+    const [bx, by] = est.pincel;
+    const [dx, dy] = est.dedo;
+    const e = est.escala;
+    cv.save();
+    cv.lineCap = 'round';
+    cv.strokeStyle = 'rgba(120, 90, 170, .55)';
+    cv.lineWidth = 1.6 * e;
+    if (Math.hypot(dx - bx, dy - by) > 2 * e) {
+      cv.setLineDash([3 * e, 4 * e]);
+      cv.beginPath();
+      cv.moveTo(bx, by);
+      cv.lineTo(dx, dy);
+      cv.stroke();
+      cv.setLineDash([]);
+    }
+    cv.beginPath();
+    cv.arc(dx, dy, 4 * e, 0, Math.PI * 2);
+    cv.stroke();
+    cv.restore();
   }
 
   const enZona = (p) => !zona || (p[0] >= zona.x && p[0] <= zona.x + zona.w && p[1] >= zona.y && p[1] <= zona.y + zona.h);
@@ -596,6 +686,9 @@ export function crearLienzo(caja, opciones = {}) {
     else if (e.pointerType === 'touch' && Date.now() - ultimoLapiz < GRACIA_LAPIZ_MS) return;
 
     e.preventDefault();
+    // (si quedó un campo de texto enfocado o algo seleccionado, iOS muestra "Copiar/Pegar")
+    if (document.activeElement && document.activeElement.matches && document.activeElement.matches('input, textarea, [contenteditable="true"]')) document.activeElement.blur();
+    try { window.getSelection().removeAllRanges(); } catch { /* nada */ }
     limpiarVista();
     rect = vista.getBoundingClientRect();
     const p = puntoDe(e);
@@ -640,8 +733,7 @@ export function crearLienzo(caja, opciones = {}) {
       t: 'trazo', capa: estado.capa, pincel: borrar ? 'redondo' : estado.pincel, color: estado.color, size: grosor(),
       alpha: borrar ? 1 : estado.opacidad, borrar, espejo: Boolean(estado.espejo) && !zona, pen: e.pointerType === 'pen', semilla: semillas, pts: [p],
     };
-    activo = { id: e.pointerId, tipo: 'trazo', op, crudo: p, suave: null };
-    suavizar(p);
+    activo = { id: e.pointerId, tipo: 'trazo', op, est: crearEstab(p) };
     empezarVivo(op);
   });
 
@@ -721,16 +813,16 @@ export function crearLienzo(caja, opciones = {}) {
       return;
     }
 
-    const { op } = activo;
+    const { op, est } = activo;
     const antes = op.pts.length;
     for (const ev of lista) {
-      const crudo = puntoDe(ev);
-      activo.crudo = crudo;
-      const p = suavizar(crudo);
-      const ultimo = op.pts[op.pts.length - 1];
-      if (Math.hypot(p[0] - ultimo[0], p[1] - ultimo[1]) < 1.5) continue;
-      op.pts.push(p);
+      for (const p of suavizar(est, puntoDe(ev))) {
+        const ultimo = op.pts[op.pts.length - 1];
+        if (Math.hypot(p[0] - ultimo[0], p[1] - ultimo[1]) < 1.5) continue;
+        op.pts.push(p);
+      }
     }
+    if (est) pintarCuerdita(est);
     if (op.pts.length > antes) pintarVivo(op, antes);
   });
 
@@ -755,15 +847,13 @@ export function crearLienzo(caja, opciones = {}) {
     }
 
     const { op } = a;
-    // Con estabilizador, la línea alcanza al dedo al soltar.
-    if (estado.estabilizador && a.crudo) {
-      const ultimo = op.pts[op.pts.length - 1];
-      const dist = Math.hypot(a.crudo[0] - ultimo[0], a.crudo[1] - ultimo[1]);
-      const pasos = Math.min(24, Math.floor(dist / 4));
+    // Con estabilizador, la línea alcanza al dedo al soltar (siguiendo su camino).
+    if (a.est) {
+      limpiarVista();
       const antes = op.pts.length;
-      for (let i = 1; i <= pasos; i += 1) {
-        const t = i / pasos;
-        op.pts.push([ultimo[0] + (a.crudo[0] - ultimo[0]) * t, ultimo[1] + (a.crudo[1] - ultimo[1]) * t, ultimo[2]]);
+      for (const p of alcanzar(a.est)) {
+        const ultimo = op.pts[op.pts.length - 1];
+        if (Math.hypot(p[0] - ultimo[0], p[1] - ultimo[1]) >= 1) op.pts.push(p);
       }
       if (op.pts.length > antes) {
         activo = a; // pintarVivo usa activo.ctx
@@ -789,6 +879,13 @@ export function crearLienzo(caja, opciones = {}) {
   vista.addEventListener('pointercancel', (e) => terminar(e, true));
   vista.addEventListener('lostpointercapture', (e) => terminar(e, false));
   vista.addEventListener('contextmenu', (e) => e.preventDefault());
+  // En iPhone/iPad, un toque largo (o la palma con varios dedos) sobre el lienzo puede abrir
+  // la lupa o el menú de "Copiar/Pegar": el lienzo se queda con esos toques (los trazos van
+  // por los eventos de puntero, que siguen llegando igual).
+  const quedarseConElToque = (e) => { if (e.cancelable) e.preventDefault(); };
+  vista.addEventListener('touchstart', quedarseConElToque, { passive: false });
+  vista.addEventListener('touchmove', quedarseConElToque, { passive: false });
+  vista.addEventListener('selectstart', (e) => e.preventDefault());
 
   // ---- tamaño en pantalla: el mayor W:H que quepa en el área disponible
   function ajustar() {

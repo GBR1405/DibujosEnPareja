@@ -5,7 +5,10 @@
 // está mejor (eso se guarda en el servidor y le llega un aviso a su pareja). Si cierra la
 // app antes, o dice que todavía no, vuelve a salir la próxima vez.
 //
-// Cómo es: el cielo de noche con una luna enorme; Lumi llega volando desde la luna y le
+// Cómo es: una noche estrellada con una luna enorme (vía láctea, estrellas fugaces,
+// montañas, un lago donde se refleja la luna, una colina con su árbol y su columpio,
+// florecitas que brillan y luciérnagas); Lumi, una bolita de luz con alitas, llega volando
+// desde la luna y le
 // habla (al primer toque para seguir, empieza a sonar su canción: musica-1.mp3). Le trae
 // una carta de su pareja, que baja de la luna. Le pregunta si ya está mejor; si no, va
 // por una máscara de perrito nube (Cinnamoroll) para hacerla reír, juegan a reventar las
@@ -91,6 +94,110 @@ function estilosGalaxia() {
   });
 }
 
+// ------------------------------------------------------------------ el cielo
+// Por capas, de atrás para adelante: la vía láctea, las estrellas (y unas grandes de cuatro
+// puntas), un planetita con anillo, neblina que pasa, la luna (con cráteres y su anillo de
+// luz), estrellas fugaces de vez en cuando, las montañas, el lago con el reflejo de la luna
+// (que se apaga cuando las nubes la tapan), la colina con su árbol y su columpio,
+// florecitas que brillan y luciérnagas.
+const azar = (a, b) => a + Math.random() * (b - a);
+const DESTELLO = '<svg viewBox="-10 -10 20 20" aria-hidden="true"><path d="M0-10 1.5-1.5 10 0 1.5 1.5 0 10-1.5 1.5-10 0-1.5-1.5z" fill="#fff6c9"/></svg>';
+const PLANETA = `<svg viewBox="0 0 64 44" aria-hidden="true" fill="none" stroke-linecap="round">
+  <defs><radialGradient id="lumiPlaneta" cx=".36" cy=".3" r=".75"><stop offset="0" stop-color="#ffeaf4"/><stop offset=".5" stop-color="#ffb3d1"/><stop offset="1" stop-color="#b68cf0"/></radialGradient></defs>
+  <g transform="rotate(-14 32 22)">
+    <ellipse cx="32" cy="22" rx="27" ry="6" stroke="#fff3c4" stroke-opacity=".45" stroke-width="2.4"/>
+    <circle cx="32" cy="22" r="13" fill="url(#lumiPlaneta)"/>
+    <path d="M22 16q10-5 20 0" stroke="#fff" stroke-opacity=".35" stroke-width="2"/>
+    <path d="M5 22A27 6 0 0 0 59 22" stroke="#fff3c4" stroke-opacity=".85" stroke-width="2.4"/>
+  </g>
+</svg>`;
+const MONTES = `<svg viewBox="0 0 400 100" preserveAspectRatio="none" aria-hidden="true">
+  <defs>
+    <linearGradient id="lumiMonteLejos" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4a4699"/><stop offset="1" stop-color="#2a2768"/></linearGradient>
+    <linearGradient id="lumiMonteCerca" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2d2a72"/><stop offset="1" stop-color="#1b1848"/></linearGradient>
+  </defs>
+  <path d="M0 52L22 40Q27 36 32 40L48 50L72 26Q78 20 84 26L104 44L124 36L148 14Q155 8 162 14L188 40L210 32L236 8Q243 2 250 8L276 36L298 28L322 12Q329 6 336 12L360 34L382 24Q388 20 394 25L400 30V100H0z" fill="url(#lumiMonteLejos)"/>
+  <path d="M0 52L22 40Q27 36 32 40L48 50L72 26Q78 20 84 26L104 44L124 36L148 14Q155 8 162 14L188 40L210 32L236 8Q243 2 250 8L276 36L298 28L322 12Q329 6 336 12L360 34L382 24Q388 20 394 25L400 30" fill="none" stroke="#fff1c2" stroke-opacity=".22" stroke-width="1.5" vector-effect="non-scaling-stroke"/>
+  <path d="M0 76L24 62Q30 58 36 62L58 72L86 54Q92 50 98 54L124 68L150 58L176 44Q182 40 188 44L214 64L240 58L266 48Q272 44 278 48L306 66L332 58L356 50Q362 46 368 50L400 62V100H0z" fill="url(#lumiMonteCerca)"/>
+  <path d="M0 76L24 62Q30 58 36 62L58 72L86 54Q92 50 98 54L124 68L150 58L176 44Q182 40 188 44L214 64L240 58L266 48Q272 44 278 48L306 66L332 58L356 50Q362 46 368 50L400 62" fill="none" stroke="#fff1c2" stroke-opacity=".12" stroke-width="1.2" vector-effect="non-scaling-stroke"/>
+</svg>`;
+const COLINA = `<svg viewBox="0 0 400 100" preserveAspectRatio="none" aria-hidden="true">
+  <defs><linearGradient id="lumiColina" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1d1a52"/><stop offset="1" stop-color="#0d0b27"/></linearGradient></defs>
+  <path d="M0 30Q50 52 110 40T240 46Q300 30 400 18V100H0z" fill="#17143f"/>
+  <path d="M0 22Q70 6 150 34T300 48Q350 50 400 42V100H0z" fill="url(#lumiColina)"/>
+  <path d="M0 22Q70 6 150 34T300 48Q350 50 400 42" fill="none" stroke="#fff1c2" stroke-opacity=".2" stroke-width="1.5" vector-effect="non-scaling-stroke"/>
+</svg>`;
+const ARBOL = `<svg viewBox="0 0 120 140" aria-hidden="true" fill="none" stroke-linecap="round">
+  <path d="M51 140c3-24 3-44-1-62l8-2c4 20 4 42 8 64z" fill="#100d2c"/>
+  <path d="M57 86c9-8 22-13 35-15v4c-12 2-24 7-33 15z" fill="#100d2c"/>
+  <g class="lumi-columpio">
+    <path d="M73 74v38M89 72v40" stroke="#3b3680" stroke-width="1.6"/>
+    <rect x="68" y="110" width="26" height="4.5" rx="2.2" fill="#3b3680"/>
+  </g>
+  <g fill="#15123a">
+    <circle cx="44" cy="52" r="26"/><circle cx="68" cy="38" r="24"/><circle cx="86" cy="58" r="20"/><circle cx="30" cy="72" r="16"/><circle cx="58" cy="68" r="20"/>
+  </g>
+  <path d="M59.8 15.4A24 24 0 0 1 92 38M99.3 45.1A20 20 0 0 1 99.3 70.9M40 26.3A26 26 0 0 1 56 29" stroke="#fff1c2" stroke-opacity=".32" stroke-width="2"/>
+  <g class="lumi-lucecitas" fill="#ffd36b"><circle cx="40" cy="46" r="2"/><circle cx="66" cy="30" r="1.8"/><circle cx="82" cy="54" r="2"/><circle cx="52" cy="66" r="1.7"/><circle cx="30" cy="68" r="1.6"/></g>
+</svg>`;
+const FLOR = (color) => `<svg viewBox="0 0 20 30" aria-hidden="true" fill="none" stroke-linecap="round">
+  <path d="M10 30q-1.5-8 0-17M10 24q-4-2-6-6M10 21q3-1 5-4" stroke="#4a4592" stroke-width="1.4"/>
+  <g fill="${color}"><circle cx="10" cy="6.4" r="3.2"/><circle cx="13.4" cy="8.9" r="3.2"/><circle cx="12.1" cy="12.9" r="3.2"/><circle cx="7.9" cy="12.9" r="3.2"/><circle cx="6.6" cy="8.9" r="3.2"/></g>
+  <circle cx="10" cy="10" r="2.1" fill="#fff6c9"/>
+</svg>`;
+
+function conDibujo(clase, svg, estilo) {
+  const el = h('div', { class: clase, 'aria-hidden': 'true', style: estilo });
+  el.innerHTML = svg;
+  return el;
+}
+
+function nocheEstrellada(quieto) {
+  const via = h('div', { class: 'lumi-via', 'aria-hidden': 'true' });
+  const estrellas = h('div', { class: 'lumi-estrellas', 'aria-hidden': 'true' }, Array.from({ length: 60 }, () => h('i', {
+    style: { left: `${azar(0, 100).toFixed(1)}%`, top: `${azar(0, 64).toFixed(1)}%`, '--t': `${azar(1.6, 4.2).toFixed(1)}s`, '--r': `${azar(0, 3).toFixed(1)}s`, '--tam': `${azar(1.5, 4).toFixed(1)}px` },
+  })));
+  // (lejos de la luna, arriba a la derecha)
+  const destellos = h('div', { class: 'lumi-destellos', 'aria-hidden': 'true' }, [[8, 12, 16], [31, 5, 11], [47, 26, 13], [20, 38, 10], [90, 44, 12], [64, 42, 9], [10, 50, 11]]
+    .map(([x, y, t], i) => conDibujo('', DESTELLO, { left: `${x}%`, top: `${y}%`, '--tam': `${t}px`, '--r': `${(i * 0.7) % 3}s` })));
+  const planeta = conDibujo('lumi-planeta', PLANETA);
+  const bruma = h('div', { class: 'lumi-bruma', 'aria-hidden': 'true' }, h('i'), h('i'), h('i'));
+  const luna = h('div', { class: 'lumi-luna', 'aria-hidden': 'true' }, Array.from({ length: 6 }, () => h('i')));
+  const fugaces = h('div', { class: 'lumi-fugaces', 'aria-hidden': 'true' });
+  const montes = conDibujo('lumi-montes', MONTES);
+  const lago = h('div', { class: 'lumi-lago', 'aria-hidden': 'true' }, h('div', { class: 'lumi-reflejo' }));
+  const colina = conDibujo('lumi-colina', COLINA);
+  const arbol = conDibujo('lumi-arbol', ARBOL);
+  const flores = h('div', { class: 'lumi-flores', 'aria-hidden': 'true' }, [[18, 9, 22, '#ffb3d1'], [26, 6, 16, '#fff3a0'], [43, 4, 20, '#cfe1ff'], [59, 6, 18, '#ffb3d1'], [71, 3, 24, '#e3c9ff'], [84, 7, 18, '#fff3a0'], [93, 3, 15, '#ffb3d1']]
+    .map(([x, y, t, color], i) => conDibujo('', FLOR(color), { left: `${x}%`, bottom: `${y}%`, width: `${t}px`, '--r': `${-(i * 0.9).toFixed(1)}s`, '--brillo': color })));
+  const luciernagas = h('div', { class: 'lumi-luciernagas', 'aria-hidden': 'true' }, Array.from({ length: 14 }, () => h('i', {
+    style: { left: `${azar(4, 96).toFixed(1)}%`, bottom: `${azar(4, 36).toFixed(1)}%`, '--dx': `${azar(-40, 40).toFixed(0)}px`, '--dy': `${azar(-50, -10).toFixed(0)}px`, '--t': `${azar(5, 9).toFixed(1)}s`, '--r': `${azar(-9, 0).toFixed(1)}s`, '--b': `${azar(1.2, 2.6).toFixed(1)}s` },
+  })));
+
+  // estrellas fugaces, de vez en cuando
+  let reloj = null;
+  const fugaz = () => {
+    const f = h('i', { style: { left: `${azar(30, 96).toFixed(1)}%`, top: `${azar(2, 30).toFixed(1)}%` } });
+    fugaces.append(f);
+    const ang = azar(145, 165);
+    const lejos = azar(180, 320);
+    const a = f.animate([
+      { transform: `rotate(${ang}deg) translateX(0) scaleX(.3)`, opacity: 0 },
+      { transform: `rotate(${ang}deg) translateX(${lejos * 0.25}px) scaleX(1)`, opacity: 1, offset: 0.25 },
+      { transform: `rotate(${ang}deg) translateX(${lejos}px) scaleX(.6)`, opacity: 0 },
+    ], { duration: azar(900, 1400), easing: 'cubic-bezier(.3, 0, .7, 1)' });
+    a.onfinish = () => f.remove();
+    reloj = setTimeout(fugaz, azar(3500, 8000));
+  };
+  if (!quieto) reloj = setTimeout(fugaz, 2500);
+
+  return {
+    partes: [via, estrellas, destellos, planeta, bruma, luna, fugaces, montes, lago, colina, arbol, flores, luciernagas],
+    luna,
+    parar: () => clearTimeout(reloj),
+  };
+}
+
 let enCurso = false;
 // La visita, de punta a punta. `ensayo`: no guarda nada.
 export async function visitaDeLumi(sesion, visita, { ensayo = false } = {}) {
@@ -102,12 +209,10 @@ export async function visitaDeLumi(sesion, visita, { ensayo = false } = {}) {
   const { yo, pareja } = sesion;
   const { esperar, chispitas } = marco;
 
-  // ---- el cielo de noche, con su luna
-  const luna = h('div', { class: 'lumi-luna', 'aria-hidden': 'true' }, h('i'), h('i'), h('i'));
-  const estrellas = h('div', { class: 'lumi-estrellas', 'aria-hidden': 'true' }, Array.from({ length: 46 }, () => h('i', {
-    style: { left: `${(Math.random() * 100).toFixed(1)}%`, top: `${(Math.random() * 78).toFixed(1)}%`, '--t': `${(1.6 + Math.random() * 2.6).toFixed(1)}s`, '--r': `${(Math.random() * 3).toFixed(1)}s`, '--tam': `${(1.5 + Math.random() * 2.5).toFixed(1)}px` },
-  })));
-  const capa = h('div', { class: 'lumi-escena', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Lumi vino a verte' }, estrellas, luna);
+  // ---- la noche estrellada, con su luna
+  const cielo = nocheEstrellada(marco.quieto());
+  const { luna } = cielo;
+  const capa = h('div', { class: 'lumi-escena', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Lumi vino a verte' }, cielo.partes);
   document.body.append(capa);
   marco.ponerRaiz(capa);
   requestAnimationFrame(() => requestAnimationFrame(() => capa.classList.add('abierta')));
@@ -191,6 +296,7 @@ export async function visitaDeLumi(sesion, visita, { ensayo = false } = {}) {
     await hada.irse();
   } finally {
     if (hada) hada.quitar();
+    cielo.parar();
     capa.classList.add('se-va');
     await Promise.all([apagarMusica(), esperar(800)]);
     capa.remove();

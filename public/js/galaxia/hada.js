@@ -14,61 +14,65 @@ import { botonFoto } from './momento.js';
 export const NOMBRE_HADA = 'Lumi';
 
 // ------------------------------------------------------------------ el dibujo
-// Como todo en la app: contorno de tinta ciruela, colores pastel, un brillito. Tiene
-// alitas (que aletean), varita con estrellita y dos caritas (contenta y triste).
+// Una bolita de luz con alitas: un corazón de luz tibia (crema y rosadito) con su halo, un
+// destello de cuatro puntas que gira despacito, pizquitas de brillo alrededor y dos pares
+// de alitas transparentes que aletean rapidísimo. No tiene carita: lo que siente se nota
+// en su luz. Triste se pone azulita, se agacha y se le cae una lagrimita de luz; contenta,
+// late fuerte y salta.
+let dibujos = 0;
 export function hadaSvg({ mini = false } = {}) {
+  dibujos += 1;
+  const n = `hd${dibujos}`; // (ids únicos: puede haber dos a la vez, la grande y la del diálogo)
   const el = h('span', { class: `gx-hada-dibujo ${mini ? 'chiquita' : ''}` });
-  el.innerHTML = `<svg viewBox="0 0 140 160" aria-hidden="true" fill="none" stroke="#3a2745" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
-    <circle cx="70" cy="84" r="64" fill="url(#hadaBrillo${mini ? 'M' : ''})" stroke="none"/>
-    <defs><radialGradient id="hadaBrillo${mini ? 'M' : ''}"><stop offset="0" stop-color="#fff6c9" stop-opacity=".75"/><stop offset=".55" stop-color="#ffd6f2" stop-opacity=".25"/><stop offset="1" stop-color="#cfe1ff" stop-opacity="0"/></radialGradient></defs>
-    <g class="hada-ala izq">
-      <path d="M64 86C40 44 8 52 16 84c5 20 30 18 48 8z" fill="#d6ebff" fill-opacity=".9"/>
-      <path d="M62 96c-22 4-34 26-20 32 12 5 20-12 22-26z" fill="#ead9ff" fill-opacity=".9"/>
-      <circle cx="30" cy="74" r="3" fill="#fff" stroke="none"/><circle cx="42" cy="66" r="2" fill="#fff" stroke="none"/>
+  el.innerHTML = `<svg viewBox="0 0 140 160" aria-hidden="true" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <defs>
+      <radialGradient id="${n}h"><stop offset="0" stop-color="#fff6c9" stop-opacity=".95"/><stop offset=".3" stop-color="#ffd6f2" stop-opacity=".5"/><stop offset=".62" stop-color="#e3c9ff" stop-opacity=".16"/><stop offset="1" stop-color="#cfe1ff" stop-opacity="0"/></radialGradient>
+      <radialGradient id="${n}f"><stop offset="0" stop-color="#eef7ff" stop-opacity=".95"/><stop offset=".3" stop-color="#a9d2ff" stop-opacity=".5"/><stop offset=".62" stop-color="#8fb0ff" stop-opacity=".16"/><stop offset="1" stop-color="#8fc4ff" stop-opacity="0"/></radialGradient>
+      <radialGradient id="${n}n" cx=".42" cy=".38" r=".62"><stop offset="0" stop-color="#ffffff"/><stop offset=".45" stop-color="#fff8dc"/><stop offset=".8" stop-color="#ffd9ec"/><stop offset="1" stop-color="#ffbfe0"/></radialGradient>
+      <radialGradient id="${n}m" cx=".42" cy=".38" r=".62"><stop offset="0" stop-color="#ffffff"/><stop offset=".45" stop-color="#e8f4ff"/><stop offset=".8" stop-color="#bcdcff"/><stop offset="1" stop-color="#9cc8ff"/></radialGradient>
+      <radialGradient id="${n}a" gradientUnits="userSpaceOnUse" cx="70" cy="80" r="58"><stop offset="0" stop-color="#ffffff" stop-opacity=".95"/><stop offset=".5" stop-color="#e6f1ff" stop-opacity=".6"/><stop offset="1" stop-color="#d7c4ff" stop-opacity=".3"/></radialGradient>
+    </defs>
+    <g class="hada-halo">
+      <circle class="hada-halo-tibio" cx="70" cy="80" r="64" fill="url(#${n}h)"/>
+      <circle class="hada-halo-frio" cx="70" cy="80" r="64" fill="url(#${n}f)"/>
     </g>
-    <g class="hada-ala der">
-      <path d="M76 86c24-42 56-34 48-2-5 20-30 18-48 8z" fill="#d6ebff" fill-opacity=".9"/>
-      <path d="M78 96c22 4 34 26 20 32-12 5-20-12-22-26z" fill="#ead9ff" fill-opacity=".9"/>
-      <circle cx="110" cy="74" r="3" fill="#fff" stroke="none"/><circle cx="98" cy="66" r="2" fill="#fff" stroke="none"/>
+    <g stroke="#c9b8ff" stroke-width="1.6" stroke-opacity=".9">
+      <g class="hada-ala izq">
+        <path d="M64 77C52 58 34 36 20 38 8 40 14 60 30 70c10 6 22 10 34 11z" fill="url(#${n}a)"/>
+        <path d="M64 86C50 90 34 100 30 112c-3 9 6 12 14 6 9-7 16-18 20-29z" fill="url(#${n}a)"/>
+        <path d="M61 77Q42 58 24 45M61 87Q46 98 37 112" stroke="#fff" stroke-width="1.3" stroke-opacity=".8"/>
+      </g>
+      <g class="hada-ala der">
+        <path d="M76 77c12-19 30-41 44-39 12 2 6 22-10 32-10 6-22 10-34 11z" fill="url(#${n}a)"/>
+        <path d="M76 86c14 4 30 14 34 26 3 9-6 12-14 6-9-7-16-18-20-29z" fill="url(#${n}a)"/>
+        <path d="M79 77q19-19 37-32M79 87q15 11 24 25" stroke="#fff" stroke-width="1.3" stroke-opacity=".8"/>
+      </g>
     </g>
-    <path d="M63 124v12M77 124v12" stroke-width="4"/>
-    <ellipse cx="61" cy="139" rx="6" ry="4" fill="#ff8fb1"/><ellipse cx="79" cy="139" rx="6" ry="4" fill="#ff8fb1"/>
-    <path d="M70 82c-14 0-20 14-26 40 10 7 42 7 52 0-6-26-12-40-26-40z" fill="#ffb3c7"/>
-    <path d="M46 116c4 4 8 4 12 0 4 4 8 4 12 0 4 4 8 4 12 0 4 4 8 4 12 0" stroke="#ff6f91" stroke-width="2.4"/>
-    <path d="M62 86c4 3 12 3 16 0" stroke-width="2.4"/>
-    <circle cx="70" cy="100" r="2.6" fill="#ffd86b" stroke="none"/><circle cx="70" cy="108" r="2.6" fill="#ffd86b" stroke="none"/>
-    <path d="M57 92c-6 6-8 14-6 20" stroke-width="5" stroke="#ffe9dc"/><path d="M57 92c-6 6-8 14-6 20"/>
-    <g class="hada-varita">
-      <path d="M83 92c8-2 14-10 16-18" stroke-width="5" stroke="#ffe9dc"/><path d="M83 92c8-2 14-10 16-18"/>
-      <path d="M99 74l10-20" stroke-width="3.2"/>
-      <path d="M110 40l3.6 7.4 8.2 1.2-6 5.7 1.4 8.1-7.2-3.8-7.3 3.8 1.4-8.1-6-5.7 8.2-1.2z" fill="#ffd86b"/>
-      <circle cx="104" cy="44" r="2" fill="#fff" stroke="none"/>
+    <g class="hada-destello" fill="#fffdf0">
+      <path d="M70 40l2.6 37.4L110 80l-37.4 2.6L70 120l-2.6-37.4L30 80l37.4-2.6z" fill-opacity=".55"/>
+      <path d="M70 58l1.5 20.5L92 80l-20.5 1.5L70 102l-1.5-20.5L48 80l20.5-1.5z" transform="rotate(45 70 80)" fill-opacity=".45"/>
     </g>
-    <circle cx="70" cy="60" r="23" fill="#ffe9dc"/>
-    <path d="M47 58c0-16 10-25 23-25s23 9 23 25c-6-8-12-10-15-8-3-6-12-6-16 0-5-2-11 0-15 8z" fill="#cbb8ff"/>
-    <circle cx="70" cy="30" r="8" fill="#cbb8ff"/>
-    <path d="M82 31l2.4 4.9 5.4.8-3.9 3.8.9 5.4-4.8-2.6-4.8 2.6.9-5.4-3.9-3.8 5.4-.8z" fill="#ffd86b" stroke-width="2"/>
-    <g class="hada-cara-feliz">
-      <ellipse cx="62" cy="62" rx="2.8" ry="3.8" fill="#3a2745" stroke="none"/><ellipse cx="78" cy="62" rx="2.8" ry="3.8" fill="#3a2745" stroke="none"/>
-      <circle cx="63" cy="60.6" r="1.1" fill="#fff" stroke="none"/><circle cx="79" cy="60.6" r="1.1" fill="#fff" stroke="none"/>
-      <path d="M65 70q5 4 10 0" stroke-width="2.4"/>
+    <circle class="hada-aura" cx="70" cy="80" r="24" fill="#fff" fill-opacity=".38"/>
+    <circle class="hada-nucleo" cx="70" cy="80" r="18" fill="url(#${n}n)"/>
+    <circle class="hada-nucleo-frio" cx="70" cy="80" r="18" fill="url(#${n}m)"/>
+    <ellipse cx="64" cy="73.5" rx="5.5" ry="3.6" fill="#fff" transform="rotate(-32 64 73.5)"/>
+    <circle cx="76.5" cy="87" r="1.8" fill="#fff" fill-opacity=".8"/>
+    <path class="hada-lagrima" d="M70 101q-3.6 5-3.6 7.4a3.6 3.6 0 0 0 7.2 0q0-2.4-3.6-7.4z" fill="#e6f2ff" stroke="#8fc4ff" stroke-width="1.2"/>
+    <g class="hada-pizcas" fill="#fff">
+      <circle cx="104" cy="50" r="2.2"/><circle cx="34" cy="116" r="1.8"/><circle cx="110" cy="112" r="1.5"/><circle cx="30" cy="50" r="1.4"/>
     </g>
-    <g class="hada-cara-triste">
-      <path d="M58.5 63q3.5-3 7 0M74.5 63q3.5-3 7 0" stroke-width="2.4"/>
-      <path d="M65.5 72q4.5-3 9 0" stroke-width="2.4"/>
-      <path d="M59 68q-2.6 3.4-2.6 5a2.6 2.6 0 0 0 5.2 0q0-1.6-2.6-5z" fill="#8fc4ff" stroke-width="1.6"/>
-    </g>
-    <ellipse cx="56" cy="68" rx="4" ry="2.4" fill="#ff8fb1" fill-opacity=".7" stroke="none"/><ellipse cx="84" cy="68" rx="4" ry="2.4" fill="#ff8fb1" fill-opacity=".7" stroke="none"/>
   </svg>`;
   return el;
 }
 
 // La máscara de perrito nube (Cinnamoroll, el favorito de Eli): carita blanca, ojos
 // celestes, cachetes rosados, un rizo en la frente y las orejotas largas que se mecen. Va
-// encima de la cabeza del hada (mismo lienzo de 140 x 160), con su elástico.
+// encima de la bolita de luz (mismo lienzo de 140 x 160), con su elástico: la luz se le
+// escapa por los bordes.
 function mascaraSvg() {
   const el = h('span', { class: 'gx-hada-mascara', 'aria-hidden': 'true' });
   el.innerHTML = `<svg viewBox="0 0 140 160" fill="none" stroke="#3a2745" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <g transform="translate(70 81) scale(.9) translate(-70 -60)">
     <path d="M45 60q25-10 50 0" stroke="#ff8fb1" stroke-width="2.2"/>
     <g class="mascara-oreja izq"><path d="M52 44c-16-2-28 8-31 26-2 15 4 25 13 24 11-1 15-16 18-34z" fill="#ffffff"/><path d="M44 54c-8 2-13 9-14 18" stroke="#cfe1ff" stroke-width="2.4"/></g>
     <g class="mascara-oreja der"><path d="M88 44c16-2 28 8 31 26 2 15-4 25-13 24-11-1-15-16-18-34z" fill="#ffffff"/><path d="M96 54c8 2 13 9 14 18" stroke="#cfe1ff" stroke-width="2.4"/></g>
@@ -78,6 +82,7 @@ function mascaraSvg() {
     <circle cx="62.2" cy="59.2" r="1.4" fill="#fff" stroke="none"/><circle cx="80.2" cy="59.2" r="1.4" fill="#fff" stroke="none"/>
     <ellipse cx="53.5" cy="69" rx="4.6" ry="2.6" fill="#ffb3c7" stroke="none"/><ellipse cx="86.5" cy="69" rx="4.6" ry="2.6" fill="#ffb3c7" stroke="none"/>
     <path d="M66.5 70q3.5 3 7 0" stroke-width="2.2"/>
+    </g>
   </svg>`;
   return el;
 }
@@ -89,9 +94,9 @@ export function aparecerHada({ desde = null } = {}) {
   const el = h('div', { class: 'gx-hada', 'aria-hidden': 'true' }, h('div', { class: 'gx-hada-cuerpo' }, dibujo));
   raizDeGalaxia().append(el);
   let polvo = null;
-  const varita = () => {
+  const bolita = () => {
     const r = el.getBoundingClientRect();
-    return { x: r.left + r.width * 0.79, y: r.top + r.height * 0.3 };
+    return { x: r.left + r.width * 0.5, y: r.top + r.height * 0.52 };
   };
   if (!quieto()) {
     const r = el.getBoundingClientRect();
@@ -102,9 +107,9 @@ export function aparecerHada({ desde = null } = {}) {
       { transform: `translate(${dx * 0.35}px, ${dy * 0.55 - 60}px) scale(.7) rotate(12deg)`, opacity: 1, offset: 0.55 },
       { transform: 'translate(0, 0) scale(1) rotate(0)', opacity: 1 },
     ], { duration: 1500, easing: 'cubic-bezier(.3, .8, .3, 1)', fill: 'backwards' });
-    // va soltando polvito de hada desde la varita
-    polvo = setInterval(() => { const p = varita(); chispitas(p.x, p.y, { cantidad: 2, lejos: 26, tam: 8, colores: ['#fff6c9', '#ffd6f5', '#cfe1ff'] }); }, 520);
-    setTimeout(() => { const p = varita(); chispitas(p.x, p.y, { cantidad: 14, lejos: 70, tam: 13 }); }, 1450);
+    // va soltando polvito de luz
+    polvo = setInterval(() => { const p = bolita(); chispitas(p.x, p.y, { cantidad: 2, lejos: 34, tam: 8, colores: ['#fff6c9', '#ffd6f5', '#cfe1ff'] }); }, 520);
+    setTimeout(() => { const p = bolita(); chispitas(p.x, p.y, { cantidad: 14, lejos: 70, tam: 13 }); }, 1450);
   }
   return {
     el,

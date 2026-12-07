@@ -79,6 +79,10 @@ body.modo-dibujo {
 
 button, a { font: inherit; color: inherit; touch-action: manipulation; }
 button { -webkit-user-select: none; user-select: none; }
+/* Es una app, no una página: en iPhone/iPad un toque largo (o un doble toque) no debe
+   seleccionar texto ni abrir la lupa o el menú de "Copiar/Pegar". Los campos de texto sí. */
+body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+input:not([type="range"]):not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="file"]), textarea, [contenteditable="true"] { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
 button { cursor: pointer; }
 button:disabled { cursor: default; }
 img { display: block; max-width: 100%; }
